@@ -58,6 +58,7 @@ const HOLD_PER_CHAR = 0.01;
 const OUTRO_LEN = 2.8;
 const OUTRO_FADE = 1.1;    // the last part of the outro fades out
 const SKIP_FADE = 0.45;
+const RIDE_SCALE = 0.65;    // the newcomer is drawn smaller while in the basket, and grows back during the hop
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -84,6 +85,7 @@ export function startIntroCutscene(onDone?: () => void, opts: IntroOptions = {})
   const mimsy = npcs.find((n) => n.def.id === 'mimsy')!;
   const balloon: Balloon = createBalloon();
   world.scene.add(balloon.group);
+  const playerScale = world.playerMesh.root.scale.clone(); // restored by the hop, and again in finish()
 
   const groundLand = heightAtUnits(LAND.x, LAND.z);
   const flight = new THREE.CatmullRomCurve3(FLIGHT.map((p, i) => new THREE.Vector3(p[0], i === FLIGHT.length - 1 ? groundLand : p[1], p[2])), false, 'centripetal');
@@ -163,12 +165,15 @@ export function startIntroCutscene(onDone?: () => void, opts: IntroOptions = {})
       if (riding) {
         p.position.set(bPos.x, bPos.y + balloon.riderY + Math.sin(f.t * 1.3) * 0.12 * air, bPos.z);
         p.rotation.y = balloon.group.rotation.y - 0.5;
+        p.scale.copy(playerScale).multiplyScalar(RIDE_SCALE);
       } else if (hopK < 1) {
         const k = hopK, gy = heightAtUnits(PLAYER_AT.x, PLAYER_AT.z);
         p.position.set(lerp(LAND.x, PLAYER_AT.x, k), lerp(groundLand + balloon.riderY, gy, k) + Math.sin(k * Math.PI) * 1.15, lerp(LAND.z, PLAYER_AT.z, k));
         p.rotation.y = lerp(0, 0.45, k);
+        p.scale.copy(playerScale).multiplyScalar(lerp(RIDE_SCALE, 1, smooth(0, 1, k)));
       } else {
         p.rotation.y = 0.45; // three-quarters towards the camera while chatting
+        p.scale.copy(playerScale);
       }
       const m = world.villager('mimsy');
       if (m) m.root.rotation.y = -0.5 * smooth(T_HOP, T_TALK, tt);
@@ -195,6 +200,7 @@ export function startIntroCutscene(onDone?: () => void, opts: IntroOptions = {})
     world.setDirector(null);
     world.scene.remove(balloon.group);
     world.playerMesh.root.rotation.y = 0;
+    world.playerMesh.root.scale.copy(playerScale);
     const m = world.villager('mimsy');
     if (m) m.root.rotation.y = 0;
     // leave everyone where the scene ended
