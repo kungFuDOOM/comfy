@@ -195,8 +195,8 @@ body.input-touch .mm-hints { display: none; }
 .btn.pause-btn { min-height: 52px; font-size: 18px; border-radius: 999px; justify-content: center; border: 3px solid #fff; box-shadow: 0 0 0 3px #f5a3c2, 0 6px 0 #e0709a; }
 .btn.pause-btn.primary { background: linear-gradient(#ffc2da, #f585b1); color: #fff; text-shadow: 0 2px 0 rgba(150, 40, 90, 0.35); }
 .btn.pause-btn.ghost { background: #fff; color: var(--pink-ink); text-shadow: none; box-shadow: 0 0 0 3px #ffd6e6, 0 6px 0 #f3b4cc; }
-.btn.pause-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.03); }
-.btn.pause-btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 0 0 3px #f5a3c2, 0 2px 0 #e0709a; }
+.btn.pause-btn:hover:not(:disabled) { transform: translateY(-3px) scale(1.04); filter: brightness(1.04); }
+.btn.pause-btn:active:not(:disabled) { transform: translateY(3px) scale(0.97); box-shadow: 0 0 0 3px #f5a3c2, 0 2px 0 #e0709a; transition-duration: 0.08s; }
 .btn.pause-btn.ghost:active:not(:disabled) { box-shadow: 0 0 0 3px #ffd6e6, 0 2px 0 #f3b4cc; }
 
 /* Settings and confirm actions share the same sticker pill as the pause menu. */
@@ -208,8 +208,8 @@ body.input-touch .mm-hints { display: none; }
   background: #fff; color: var(--pink-ink); text-shadow: none;
   box-shadow: 0 0 0 2.5px #ffd6e6, 0 4px 0 #f3b4cc;
 }
-.panel .btn:not(.close):not(.small):not(.tab):not(.vol-step):hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.03); }
-.panel .btn:not(.close):not(.small):not(.tab):not(.vol-step):active:not(:disabled) { transform: translateY(3px); }
+.panel .btn:not(.close):not(.small):not(.tab):not(.vol-step):hover:not(:disabled) { transform: translateY(-3px) scale(1.04); filter: brightness(1.04); }
+.panel .btn:not(.close):not(.small):not(.tab):not(.vol-step):active:not(:disabled) { transform: translateY(3px) scale(0.97); transition-duration: 0.08s; }
 
 .set-card { padding: 16px 16px 14px; gap: 14px; }
 .set-title { font-size: 18px; }

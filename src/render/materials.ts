@@ -19,8 +19,8 @@ function makeRamp(): THREE.DataTexture {
   const ss = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   for (let i = 0; i < n; i++) {
     const ndl = (i / (n - 1)) * 2 - 1;
-    // a whisper of key light wraps past the terminator (like light through felt), then two wide feathered steps
-    const v = 0.05 * ss(-0.5, -0.1, ndl) + 0.55 * ss(-0.14, 0.24, ndl) + 0.4 * ss(0.34, 0.74, ndl);
+    // light wraps past the terminator (felt, not a hard cel edge), then two wide feathered steps
+    const v = 0.12 * ss(-0.75, 0.05, ndl) + 0.5 * ss(-0.22, 0.42, ndl) + 0.38 * ss(0.22, 0.88, ndl);
     data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = Math.round(v * 255);
     data[i * 4 + 3] = 255;
   }
@@ -63,15 +63,27 @@ function patchToon(shader: { uniforms: Record<string, THREE.IUniform>; vertexSha
         toyLit *= mix( uAoTint, vec3( 1.0 ), toyAo );
       #endif
       #ifdef TOY_RIM
-        // sky-facing fresnel sheen, screen-blended so it can never push a surface into the bloom range
-        float toyF = 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) );
-        float toyRim = pow( toyF, 2.4 ) * ( 0.3 + 0.7 * saturate( toyUp * 0.5 + 0.5 ) );
+        vec3 toyV = normalize( vViewPosition );
+        vec3 toyLd = normalize( ( viewMatrix * vec4( uKeyDir, 0.0 ) ).xyz );
+        // sky-facing fresnel sheen, a little wider than a hard edge, screen-blended so it stays under bloom
+        float toyF = 1.0 - saturate( dot( normal, toyV ) );
+        float toyRim = pow( toyF, 2.05 ) * ( 0.34 + 0.66 * saturate( toyUp * 0.5 + 0.5 ) );
         // aim it: strongest on edges turned away from the key, so silhouettes (faces, ears, hats) lift off the
         // background on their shaded side, where the screen blend has room to show it
-        float toyAway = 1.0 - dot( normal, normalize( ( viewMatrix * vec4( uKeyDir, 0.0 ) ).xyz ) );
-        toyRim *= 0.6 + 0.35 * toyAway;
+        float toyAway = 1.0 - dot( normal, toyLd );
+        toyRim *= 0.62 + 0.38 * toyAway;
         toyLit += uRimColor * ( toyRim * uRimStrength ) * max( vec3( 0.0 ), 1.0 - toyLit );
+        // gentle roughness: a broad vinyl highlight (not a mirror glint), same screen blend
+        vec3 toyH = normalize( toyV + toyLd );
+        float toyNh = saturate( dot( normal, toyH ) );
+        float toyNl = saturate( dot( normal, toyLd ) * 0.65 + 0.35 );
+        float toySpec = pow( toyNh, 20.0 ) * toyNl * 0.22;
+        toyLit += uRimColor * toySpec * max( vec3( 0.0 ), 1.0 - toyLit );
       #endif
+      // richer pastels: a little more chroma in the midtones, and a rosy shade so shadows stay warm
+      float toyL = dot( toyLit, vec3( 0.2126, 0.7152, 0.0722 ) );
+      toyLit += ( toyLit - toyL ) * 0.14 * smoothstep( 0.06, 0.32, toyL ) * ( 1.0 - smoothstep( 0.78, 1.08, toyL ) );
+      toyLit = mix( toyLit * vec3( 1.05, 0.975, 0.99 ), toyLit, smoothstep( 0.1, 0.4, toyL ) );
       outgoingLight = toyLit + totalEmissiveRadiance;
       #include <opaque_fragment>`);
 }

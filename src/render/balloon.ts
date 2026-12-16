@@ -58,12 +58,21 @@ export function createBalloon(): Balloon {
   b.add(G.torus(0.53 * BASKET_W, 0.06, 26), wickD, { y: 0.56, rx: Math.PI / 2 });
   b.add(G.torus(0.5 * BASKET_W, 0.025, 26), wickD, { y: 0.36, rx: Math.PI / 2 });
   b.add(G.torus(0.47 * BASKET_W, 0.025, 26), wickD, { y: 0.18, rx: Math.PI / 2 });
-  // ropes from the rim up to the mouth
+  // Ropes tie into the rolled rim, bow out around a wide brim, then meet the mouth.
+  // A straight rope from 0.68 * BASKET_W still overlapped the rodeo brim by ~0.028 where
+  // the line had narrowed. The bow is just past that overlap, and the lower end stays in the rim.
+  const rRim = 0.56 * BASKET_W;
+  const rBow = 0.55;
+  const yBow = 1.14;
+  const rope = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, len = Math.hypot(dx, dy, dz);
+    b.add(G.cyl(0.016, 0.016, len, 6), '#fff6ee', { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, dir: [dx, dy, dz] });
+  };
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + (i * Math.PI) / 2;
-    const r0 = 0.5 * BASKET_W, x0 = Math.sin(a) * r0, z0 = Math.cos(a) * r0, x1 = Math.sin(a) * 0.33, z1 = Math.cos(a) * 0.33;
-    const dx = x1 - x0, dy = MOUTH_Y - 0.56, dz = z1 - z0, len = Math.hypot(dx, dy, dz);
-    b.add(G.cyl(0.016, 0.016, len, 6), '#fff6ee', { x: (x0 + x1) / 2, y: 0.56 + dy / 2, z: (z0 + z1) / 2, dir: [dx, dy, dz] });
+    const at = (r: number, y: number): [number, number, number] => [Math.sin(a) * r, y, Math.cos(a) * r];
+    rope(...at(rRim, 0.56), ...at(rBow, yBow));
+    rope(...at(rBow, yBow), ...at(0.33, MOUTH_Y));
   }
   // little heart-pink sandbags with ribbon ties
   for (const a of [0.2, 2.3, 4.2]) {
