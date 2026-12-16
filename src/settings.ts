@@ -1,6 +1,8 @@
 // Player preferences that live outside the save file (they survive "New Game").
 const KEY = 'comfy.settings.v1';
 
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+
 export interface Settings {
   /** Music volume 0..1. */
   music: number;
@@ -11,10 +13,16 @@ export interface Settings {
    * can share a save; on load it seeds both new sliders when they have not been set yet.
    */
   volume: number;
+  /**
+   * Optional render quality. Missing on older settings blobs: the renderer then chooses from the device.
+   * Not part of the game save (`comfy.save.v1`).
+   */
+  graphics?: GraphicsQuality;
 }
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const num = (v: unknown): number | null => (v === undefined || v === null || v === '' ? null : Number.isFinite(Number(v)) ? clamp(Number(v)) : null);
+const gfx = (v: unknown): GraphicsQuality | undefined => (v === 'low' || v === 'medium' || v === 'high' ? v : undefined);
 
 const settings: Settings = { music: 0.8, sfx: 0.8, volume: 0.8 };
 try {
@@ -26,6 +34,8 @@ try {
     // migration: an old save only has `volume`; both new sliders inherit it
     settings.music = num(o.music) ?? legacy ?? settings.music;
     settings.sfx = num(o.sfx) ?? legacy ?? settings.sfx;
+    const g = gfx(o.graphics);
+    if (g) settings.graphics = g;
   }
 } catch { /* storage unavailable: defaults are fine */ }
 
@@ -35,6 +45,13 @@ const listeners = new Set<Listener>();
 
 export const getMusicVolume = () => settings.music;
 export const getSfxVolume = () => settings.sfx;
+/** Undefined when the player has never chosen one (the renderer picks from the device). */
+export const getGraphicsQuality = (): GraphicsQuality | undefined => settings.graphics;
+
+export function setGraphicsQuality(v: GraphicsQuality) {
+  settings.graphics = v;
+  save();
+}
 
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* ignore */ }

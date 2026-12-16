@@ -47,11 +47,16 @@ uniform vec3 uColor; varying float vA; varying float vStreak;
 void main() {
   vec2 q = gl_PointCoord - 0.5;
   float a;
-  if (vStreak > 0.5) { // a slim slanted raindrop streak, soft at both ends
-    float x = q.x + q.y * 0.16;
-    a = smoothstep(0.09, 0.0, abs(x)) * smoothstep(0.5, 0.2, abs(q.y));
+  if (vStreak > 0.5) { // a slim slanted raindrop with a soft head, fading at both ends
+    float x = q.x + q.y * 0.22;
+    float body = smoothstep(0.05, 0.0, abs(x)) * smoothstep(0.5, 0.02, abs(q.y));
+    float head = smoothstep(0.18, 0.0, length(vec2(q.x * 1.5, q.y + 0.28)));
+    a = max(body, head * 0.8);
   } else {
-    a = smoothstep(1.0, 0.25, length(q) * 2.0);
+    // a soft six-petal flake, rounder than a hard star
+    float ang = atan(q.y, q.x);
+    float petal = 0.62 + 0.38 * cos(ang * 6.0);
+    a = smoothstep(0.52, 0.08, length(q) / petal);
   }
   a *= vA;
   if (a < 0.004) discard;
@@ -70,12 +75,14 @@ uniform vec3 uSky; uniform float uTime; uniform float uWet; uniform float uRain;
 varying vec2 vUv; varying float vPh;
 void main() {
   float d = length(vUv - 0.5) * 2.0;
-  float body = smoothstep(1.0, 0.55, d);
-  // two staggered ripple rings, only while it is actually raining
-  float r1 = fract(uTime * 0.45 + vPh), r2 = fract(uTime * 0.45 + vPh + 0.5);
-  float ring = (smoothstep(0.07, 0.0, abs(d - r1 * 0.9)) * (1.0 - r1) + smoothstep(0.07, 0.0, abs(d - r2 * 0.9)) * (1.0 - r2)) * uRain;
-  vec3 col = mix(uSky, vec3(1.0), 0.35 + ring * 0.55);
-  float a = (body * 0.5 + ring * 0.4 * body) * uWet;
+  float body = smoothstep(1.0, 0.2, d);
+  // two quiet ripple rings, only while it is actually raining — a sheen, not a glowing donut
+  float r1 = fract(uTime * 0.32 + vPh), r2 = fract(uTime * 0.32 + vPh + 0.5);
+  float ring = (smoothstep(0.05, 0.0, abs(d - r1 * 0.82)) * (1.0 - r1) + smoothstep(0.05, 0.0, abs(d - r2 * 0.82)) * (1.0 - r2)) * uRain;
+  float sheen = smoothstep(0.55, 0.0, abs(vUv.y - 0.58)) * smoothstep(0.15, 0.4, d) * (1.0 - d);
+  vec3 col = mix(uSky * 0.78, uSky, 0.55);
+  col = mix(col, vec3(1.0), ring * 0.4 + sheen * 0.22 + (1.0 - d) * 0.08);
+  float a = body * (0.46 + ring * 0.28 + sheen * 0.12) * uWet;
   if (a < 0.004) discard;
   gl_FragColor = vec4(col, a);
 }`;
@@ -129,8 +136,8 @@ export function createWeatherLayer(): WeatherLayer {
     group.add(pts);
     return { pts, mat };
   }
-  const rain = cloud(RAIN, new THREE.Vector3(26, 12, 22), { fall: 9.5, size: 0.55, drift: 1.2, streak: 1, color: '#dcecff' });
-  const snow = cloud(SNOW, new THREE.Vector3(30, 9, 26), { fall: 0.5, size: 0.17, drift: 0.2, streak: 0, color: '#ffffff' });
+  const rain = cloud(RAIN, new THREE.Vector3(26, 14, 22), { fall: 11, size: 0.62, drift: 1.35, streak: 1, color: '#d4e7ff' });
+  const snow = cloud(SNOW, new THREE.Vector3(30, 10, 26), { fall: 0.42, size: 0.2, drift: 0.16, streak: 0, color: '#f4f8ff' });
 
   // puddles: world-anchored on a hashed grid, so they stay put as the camera moves; one instanced draw
   const plane = new THREE.CircleGeometry(0.5, 20); plane.rotateX(-Math.PI / 2);
@@ -190,8 +197,8 @@ export function createWeatherLayer(): WeatherLayer {
     update(t, target) {
       const ground = heightAtUnits(target.x, target.z);
       for (const c of [rain, snow]) { c.mat.uniforms.uTime.value = t; c.mat.uniforms.uGround.value = ground; }
-      rain.pts.visible = view.rain > 0.01; rain.mat.uniforms.uOpacity.value = 0.62 * view.rain;
-      snow.pts.visible = view.snow > 0.01; snow.mat.uniforms.uOpacity.value = 0.9 * view.snow;
+      rain.pts.visible = view.rain > 0.01; rain.mat.uniforms.uOpacity.value = 0.72 * view.rain;
+      snow.pts.visible = view.snow > 0.01; snow.mat.uniforms.uOpacity.value = 0.92 * view.snow;
 
       puddles.visible = view.wet > 0.02;
       if (puddles.visible) {
@@ -217,18 +224,28 @@ export function createWeatherLayer(): WeatherLayer {
     },
     grade(rig, scene) {
       const oc = view.over;
-      night = rig.night;
+      night = rig.skyNight;
       if (oc > 0.001) {
-        // a soft grey-lilac overcast: dimmer sun (so shadows soften), calmer fill, sky and fog pulled toward grey blue
-        rig.sun.intensity *= 1 - 0.42 * oc;
-        rig.hemi.intensity *= 1 - 0.06 * oc + 0.1 * oc * (1 - night);
-        tmp.set(view.snow > 0.3 ? '#dbe2f2' : '#bfcbe2').multiplyScalar(1 - 0.62 * night);
-        (scene.background as THREE.Color).lerp(tmp, 0.6 * oc);
-        if (scene.fog) scene.fog.color.lerp(tmp, 0.6 * oc);
+        // a soft grey-blue overcast: dimmer sun (so shadows soften), calmer fill, sky and fog pulled toward grey blue
+        rig.sun.intensity *= 1 - 0.38 * oc;
+        rig.hemi.intensity *= 1 - 0.05 * oc + 0.08 * oc * (1 - night);
+        tmp.set(view.snow > 0.3 ? '#d5e0f2' : '#c3cde0');
+        if (night > 0.05) tmp.multiplyScalar(1 - 0.55 * night);
+        rig.sky.zenith.lerp(tmp, 0.5 * oc);
+        rig.sky.horizon.lerp(tmp, 0.62 * oc);
+        rig.sky.cloud.lerp(tmp, 0.4 * oc);
+        (scene.background as THREE.Color).copy(rig.sky.horizon);
+        if (scene.fog) scene.fog.color.copy(rig.sky.horizon);
       }
-      // wet sheen: wet surfaces catch a little more rim light
-      shadeUniforms.uRimStrength.value += view.wet * 0.28;
-      (puddleMat.uniforms.uSky.value as THREE.Color).copy(scene.background as THREE.Color).lerp(tmp.set('#ffffff'), 0.25 * (1 - night));
+      if (view.snow > 0.2) {
+        rig.sun.color.lerp(tmp.set('#d5e2ff'), 0.22 * view.snow);
+        rig.sky.zenith.lerp(tmp.set('#c9d7ee'), 0.3 * view.snow);
+      }
+      // wet sheen on the toon shader (upward faces) plus a little extra rim
+      shadeUniforms.uRainWet.value = view.wet;
+      shadeUniforms.uSnowTint.value = view.snow;
+      shadeUniforms.uRimStrength.value += view.wet * 0.22;
+      (puddleMat.uniforms.uSky.value as THREE.Color).copy(rig.sky.horizon).lerp(tmp.set('#ffffff'), 0.3 * (1 - night));
     },
   };
 }

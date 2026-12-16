@@ -40,7 +40,18 @@ export const shadeUniforms = {
   uAoTint: { value: new THREE.Color(0.8, 0.77, 0.8) },
   /** World-space direction *towards* the key light (sun / moon), for aiming the rim at the shaded side. */
   uKeyDir: { value: new THREE.Vector3(0.3, 0.9, 0.3).normalize() },
+  /** 0..1 rain wetness: a short darkening plus a sky sheen on upward faces.
+   *  Named aside from the shore mesh, which already uses a vec3 uniform called uWet. */
+  uRainWet: { value: 0 },
+  /** 0..1 falling snow: a cool white tint, strongest on ground and foliage tops. */
+  uSnowTint: { value: 0 },
 };
+
+/** Lamps and windows ease on a little before full night, so dusk already has warm practicals. */
+export function lampCurve(night: number): number {
+  const t = Math.max(0, Math.min(1, (night - 0.18) / 0.48));
+  return t * t * (3 - 2 * t);
+}
 
 function patchToon(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }) {
   Object.assign(shader.uniforms, shadeUniforms);
@@ -53,13 +64,13 @@ function patchToon(shader: { uniforms: Record<string, THREE.IUniform>; vertexSha
       #endif
       vToyY = ( modelMatrix * toyWP ).y;`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying float vToyY;\nuniform vec3 uRimColor;\nuniform float uRimStrength;\nuniform vec3 uAoTint;\nuniform vec3 uKeyDir;')
+    .replace('#include <common>', '#include <common>\nvarying float vToyY;\nuniform vec3 uRimColor;\nuniform float uRimStrength;\nuniform vec3 uAoTint;\nuniform vec3 uKeyDir;\nuniform float uRainWet;\nuniform float uSnowTint;')
     .replace('#include <opaque_fragment>', `
       vec3 toyLit = outgoingLight - totalEmissiveRadiance;
       float toyUp = dot( normal, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );
       #ifdef TOY_AO
-        // darken side faces near the ground; up-facing faces (rugs, table tops) stay clean
-        float toyAo = max( smoothstep( 0.02, 0.8, vToyY ), smoothstep( 0.35, 0.9, toyUp ) );
+        // a short contact band at the feet (not a muddy shade up the whole body); tops stay clean
+        float toyAo = max( smoothstep( 0.0, 0.34, vToyY ), smoothstep( 0.45, 0.9, toyUp ) );
         toyLit *= mix( uAoTint, vec3( 1.0 ), toyAo );
       #endif
       #ifdef TOY_RIM
@@ -72,6 +83,14 @@ function patchToon(shader: { uniforms: Record<string, THREE.IUniform>; vertexSha
         toyRim *= 0.6 + 0.35 * toyAway;
         toyLit += uRimColor * ( toyRim * uRimStrength ) * max( vec3( 0.0 ), 1.0 - toyLit );
       #endif
+      float toyUpF = smoothstep( 0.2, 0.85, toyUp );
+      toyLit *= mix( 1.0, 0.93, uRainWet * toyUpF );
+      toyLit += mix( uRimColor, vec3( 0.92, 0.96, 1.0 ), 0.45 ) * ( uRainWet * 0.14 * toyUpF ) * max( vec3( 0.0 ), 1.0 - toyLit );
+      float toySnow = uSnowTint * mix( 0.05, 0.18, toyUpF );
+      #ifdef TOY_GROUND
+        toySnow = uSnowTint * mix( 0.22, 0.68, toyUpF );
+      #endif
+      toyLit = mix( toyLit, mix( toyLit, vec3( 0.93, 0.96, 1.0 ), 0.8 ), toySnow );
       outgoingLight = toyLit + totalEmissiveRadiance;
       #include <opaque_fragment>`);
 }
@@ -98,7 +117,7 @@ const unlitMats: THREE.MeshBasicMaterial[] = [];
 export function makeToon(color: string, o: ToonOpts = {}): THREE.MeshToonMaterial {
   const m = new THREE.MeshToonMaterial({ color, gradientMap: toonRamp, transparent: o.transparent ?? false, opacity: o.opacity ?? 1 });
   if (o.flatShading) (m as unknown as { flatShading: boolean }).flatShading = true;
-  m.defines = o.ground ? {} : { TOY_AO: '', TOY_RIM: '' };
+  m.defines = o.ground ? { TOY_GROUND: '' } : { TOY_AO: '', TOY_RIM: '' };
   m.onBeforeCompile = patchToon;
   if (o.emissive) {
     m.emissive = new THREE.Color(o.emissive);
@@ -201,8 +220,8 @@ export const LAMP_HDR = 3.4;
 
 /** Called by the lighting rig. night: 0 day .. 1 deep night. ambient: color unlit materials should take. */
 export function applyNightToMaterials(night: number, ambient: THREE.Color) {
-  const e = night * night * (3 - 2 * night);
-  for (const g of glowMats) g.m.emissiveIntensity = g.kind === 'lamp' ? e * LAMP_HDR : e * 0.95;
+  const e = lampCurve(night);
+  for (const g of glowMats) g.m.emissiveIntensity = g.kind === 'lamp' ? e * LAMP_HDR : e * 0.9;
   for (const p of poolMats) { p.m.opacity = e * p.base; p.m.visible = e > 0.01; }
   for (const u of unlitMats) u.color.copy(ambient);
 }

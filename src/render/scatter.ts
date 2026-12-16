@@ -7,13 +7,13 @@ import { hash } from '../art/draw';
 import type { Season } from '../time';
 import { buildings, isReservedTile, isSolidTile, MAP_H, MAP_W, props, shoreDist, stations, T, terrainAt } from '../world';
 import { makeToon } from './materials';
+import { windUniforms } from './wind';
 import { isSmoothTile } from './shore';
 import { heightAtUnits, tileHeight } from './terrain';
 import { Batch } from './util';
 
 const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const lowMem = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 2;
-const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Perf: pebble 20 tris, shell 14, starfish 40, blossom cluster ~90 (leaves + heads): ~45k tris at the desktop caps.
 const CAP = lowMem ? { pebble: 160, shell: 50, star: 12, bloom: 90 }
   : coarse ? { pebble: 380, shell: 110, star: 28, bloom: 240 }
@@ -85,7 +85,6 @@ type Spot = { x: number; z: number; y: number; ry: number; s: number; r: number;
 
 export function createScatter() {
   const group = new THREE.Group();
-  const uTime = { value: 0 };
   const mk = (sway: boolean) => {
     const m = makeToon('#ffffff', { ground: true });
     m.vertexColors = true;
@@ -93,12 +92,13 @@ export function createScatter() {
       const base = m.onBeforeCompile;
       m.onBeforeCompile = (shader, renderer) => {
         base.call(m, shader, renderer);
-        shader.uniforms.uTime = uTime;
+        shader.uniforms.uTime = windUniforms.uTime;
+        shader.uniforms.uGust = windUniforms.uGust;
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform float uTime;')
+          .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uGust;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             { vec2 ip = vec2(instanceMatrix[3].x, instanceMatrix[3].z);
-              float ph = uTime * 1.6 + ip.x * 0.9 + ip.y * 0.6, amt = max(0.0, position.y) * 0.35;
+              float ph = uTime * 1.6 + ip.x * 0.9 + ip.y * 0.6, amt = max(0.0, position.y) * 0.35 * uGust;
               transformed.x += sin(ph) * amt; transformed.z += cos(ph * 0.8 + 0.6) * amt * 0.6; }`);
       };
     }
@@ -204,6 +204,6 @@ export function createScatter() {
       }
       if (heads) heads.visible = s.id !== 'snowfluff';
     },
-    update(t: number) { if (!reduced) uTime.value = t; },
+    update(_t: number) { /* the shared breeze in wind.ts advances the sway */ },
   };
 }
