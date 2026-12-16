@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { flowers, trees } from '../world';
 import type { Season } from '../time';
 import { contactGeometry, contactMaterial, makeToon, PALETTE, toon } from './materials';
+import { attachSway } from './wind';
 import { tileHeight } from './terrain';
 
 export interface Nature { group: THREE.Group; setSeason(s: Season): void; update(t: number, cx?: number, cz?: number): void }
@@ -39,7 +40,9 @@ export function createNature(): Nature {
   const patch = new THREE.InstancedMesh(contactGeometry, contactMaterial('round', 0.22), n);
   patch.renderOrder = 1;
   trunk.castShadow = trunk.receiveShadow = puff.receiveShadow = true;
-  puff.castShadow = false;
+  puff.castShadow = false; // crowns sway, but they stay out of the shadow map
+  attachSway(puff.material as THREE.Material, 0.26);
+  attachSway(speck.material as THREE.Material, 0.9);
 
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1);
   const e = new THREE.Euler(), q0 = new THREE.Quaternion();
@@ -92,7 +95,9 @@ export function createNature(): Nature {
   });
   group.add(trunk, puff, speck, petal, patch);
 
-  const fl = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 8, 6), makeToon('#ffffff'), flowers.length);
+  const flowerMat = makeToon('#ffffff');
+  attachSway(flowerMat, 0.08);
+  const fl = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 8, 6), flowerMat, flowers.length);
   fl.receiveShadow = true;
   const col = new THREE.Color();
   flowers.forEach((f, i) => {

@@ -62,7 +62,7 @@ function beamMat() {
     g.fillStyle = h; g.fillRect(0, 0, 32, 64);
     beamTex = new THREE.CanvasTexture(c);
   }
-  return new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  return new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
 }
 
 /** The per-room shell: floor, walls, trim, window, slab and clouds. Built once and reused between visits. */
@@ -169,16 +169,29 @@ function buildShell() {
     const bulb = new THREE.Mesh(bulbGeo, bulbMat);
     bulb.position.set(x + (onBack ? 0 : 0.12), y + 0.04, z + (onBack ? 0.12 : 0));
     warm.add(bulb);
-    const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), glowMat(0.28));
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), glowMat(0.4));
     halo.position.set(x + (onBack ? 0 : 0.02), y + 0.05, z + (onBack ? 0.02 : 0));
     if (!onBack) halo.rotation.y = Math.PI / 2;
     warm.add(halo);
   }
   const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.9), beamMat());
   beam.position.set(wx + 0.25, FLOOR_Y + 1.05, wz + 1.15); beam.rotation.set(-0.9, 0, 0.12);
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.5), glowMat(0.22));
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.5), glowMat(0.32));
   pool.rotation.x = -Math.PI / 2; pool.position.set(wx + 0.35, FLOOR_Y + 0.012, wz + 2.15);
   warm.add(beam, pool);
+  // real practicals, so the floor and furniture pick up warm lamp light and a cooler window shaft.
+  // short range: the room floats far above the island, and these must not reach it. No shadows.
+  for (const [x, y, z] of sconces) {
+    const onBack = z < Z0 + 0.5;
+    const lamp = new THREE.PointLight('#ffd4a4', 5.5, 4.2, 1.6);
+    lamp.castShadow = false;
+    lamp.position.set(x + (onBack ? 0 : 0.22), y - 0.02, z + (onBack ? 0.22 : 0));
+    warm.add(lamp);
+  }
+  const windowLight = new THREE.PointLight('#ffe6c2', 7.5, 6.5, 1.6);
+  windowLight.castShadow = false;
+  windowLight.position.set(wx, wy - 0.15, wz + 1.15);
+  warm.add(windowLight);
   const seamBack = contactShadow(HOME_W, 0.7, 'rect', 0.2); seamBack.position.set(B.x, FLOOR_Y + 0.008, Z0 + 0.22);
   const seamLeft = contactShadow(0.7, HOME_D, 'rect', 0.2); seamLeft.position.set(X0 + 0.22, FLOOR_Y + 0.008, B.z);
   g.add(floor, back, left, trimMesh, sign, clouds.build(), warm, seamBack, seamLeft);

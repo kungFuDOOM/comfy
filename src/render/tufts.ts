@@ -5,12 +5,12 @@ import { hash } from '../art/draw';
 import type { Season } from '../time';
 import { isReservedTile, isSolidTile, MAP_H, MAP_W, T, terrainAt } from '../world';
 import { makeToon } from './materials';
+import { windUniforms } from './wind';
 import { tileHeight } from './terrain';
 import { Batch, G } from './util';
 
 const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const lowMem = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 2;
-const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CAP = lowMem ? { tuft: 0, flower: 0 } : coarse ? { tuft: 650, flower: 160 } : { tuft: 1500, flower: 380 };
 
 const FLOWER_COLS = ['#ffffff', '#fff3a8', '#ffc2d8', '#ffd9ec', '#d9c8ff', '#ffe0b8'];
@@ -41,24 +41,25 @@ function flowerGeo() {
 
 export function createTufts() {
   const group = new THREE.Group();
-  const uTime = { value: 0 };
   const windMat = () => {
     const m = makeToon('#ffffff', { ground: true });
     m.vertexColors = true;
     const base = m.onBeforeCompile;
     m.onBeforeCompile = (shader, renderer) => {
       base.call(m, shader, renderer);
-      shader.uniforms.uTime = uTime;
+      shader.uniforms.uTime = windUniforms.uTime;
+      shader.uniforms.uGust = windUniforms.uGust;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying float vTuftH;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uGust;\nvarying float vTuftH;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vTuftH = position.y;
           {
             vec3 ip = vec3(instanceMatrix[3].x, 0.0, instanceMatrix[3].z);
             float ph = uTime * 1.5 + ip.x * 0.8 + ip.z * 0.55;
+            float gust = sin(uTime * 0.37 + ip.x * 0.12);
             float amt = position.y * (0.35 + 0.25 * sin(ip.x * 0.37 + ip.z * 0.21));
-            transformed.x += (sin(ph) * 0.6 + sin(ph * 2.3 + 1.0) * 0.25) * amt;
-            transformed.z += cos(ph * 0.8 + 0.7) * 0.4 * amt;
+            transformed.x += (sin(ph) * 0.6 + sin(ph * 2.3 + 1.0) * 0.25 + gust * 0.4) * amt * uGust;
+            transformed.z += cos(ph * 0.8 + 0.7) * 0.4 * amt * uGust;
           }`);
       // soft root-to-tip gradient (shaded roots, sunlit tips): reads as fluffy blades for free, no extra geometry
       shader.fragmentShader = shader.fragmentShader
@@ -122,6 +123,6 @@ export function createTufts() {
         flower.visible = s.id !== 'snowfluff';
       }
     },
-    update(t: number) { if (!reduced) uTime.value = t; },
+    update(_t: number) { /* the shared breeze in wind.ts advances the sway */ },
   };
 }

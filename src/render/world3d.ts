@@ -17,6 +17,8 @@ import { visualSeason } from '../events';
 import { createEventLayer } from './eventLayer';
 import { createMerchantLayer } from './merchant3d';
 import { createLightRig } from './lighting';
+import { createSky } from './sky';
+import { stepWind } from './wind';
 import { PALETTE } from './materials';
 import { createBeach } from './beach';
 import { celebrate, confettiAt, heartsPopAt, petHeartsAt, poofAt, Shape, twinkleAt, welcomeAt, welcomeTrickle } from './celebrate';
@@ -116,7 +118,9 @@ export function createWorld3D(canvas: HTMLCanvasElement): World3D {
   scene.fog = new THREE.Fog(PALETTE.sky, 45, 95);
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 260);
   const rig = createLightRig(scene); // day/night key + fill, lamp point lights, glow materials
-  const post = createPost(renderer, scene, camera); // HDR -> lamp/lantern bloom -> tone map
+  const sky = createSky(); // gradient, soft clouds, sun/moon (follows the camera)
+  scene.add(sky.object);
+  const post = createPost(renderer, scene, camera); // HDR -> lamp bloom -> grade -> tone map
 
   const terrain = createTerrain();
   const nature = createNature();
@@ -352,9 +356,12 @@ export function createWorld3D(canvas: HTMLCanvasElement): World3D {
       if (director) director.shoot(camera, target, f);
       else { target.x += (tx - target.x) * k; target.z += (tz - target.z) * k; placeCamera(); }
       // continuous (not bucketed) so dawn/dusk blend smoothly and the shadow frustum follows the camera
-      rig.update(f.hour, target, camera.position.distanceTo(target));
+      rig.update(f.hour, target, camera.position.distanceTo(target), season.id);
       weather.group.visible = !!f.weather;
       if (f.weather) { weather.update(f.t, target); weather.grade(rig, scene); }
+      sky.update(camera.position, f.t, rig, season.id);
+      const gust = f.weather ? 1 + view.rain * 0.55 + view.over * 0.12 - view.snow * 0.3 : 1;
+      stepWind(f.t, Math.max(0.4, gust));
       const pxScale = renderer.getDrawingBufferSize(bufSize).y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
       particles.update(f.t, rig.night, target, pxScale, heightAtUnits, f.weather ? view.rain + view.snow * 0.5 : 0);
       if (trickle.left > 0) {
@@ -378,7 +385,7 @@ export function createWorld3D(canvas: HTMLCanvasElement): World3D {
       if (mailFlag) { const want = mailUnread > 0 ? 0 : -Math.PI / 2 + 0.2; mailFlag.rotation.z += (want - mailFlag.rotation.z) * Math.min(1, f.dt * 5); }
       celebrate.update(f.dt, pxScale);
       lastNight = rig.night;
-      post.render(rig.night);
+      post.render(rig.night, { warm: rig.warm, cool: rig.skyNight, over: f.weather ? view.over : 0 });
     },
     pick(sx, sy, npcs) {
       const r = canvas.getBoundingClientRect();

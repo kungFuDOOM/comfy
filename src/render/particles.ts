@@ -78,7 +78,7 @@ export function createParticles(): Particles {
   const DCOL: Record<string, string> = { sand: '#f1dfb4', path: '#d9cdb8', grass: '#cfe0b0', wood: '#d8c3a0', snow: '#f4f9ff' };
 
   // static per-particle colors
-  const FLY_HDR = 3.2; // above the bloom threshold so fireflies glow softly at night
+  const FLY_HDR = 3.6; // above the bloom threshold so fireflies glow softly at night
   for (let i = 0; i < FLIES; i++) {
     c.set(i % 3 ? '#fff3a0' : '#d8ffb0').multiplyScalar(FLY_HDR);
     flies.col.set([c.r, c.g, c.b], i * 3);
@@ -87,13 +87,13 @@ export function createParticles(): Particles {
   for (let i = 0; i < steam.size.length; i++) steam.col.set([1, 1, 1], i * 3);
   steam.pts.geometry.attributes.aColor.needsUpdate = flies.pts.geometry.attributes.aColor.needsUpdate = true;
 
-  const isSparkle = (i: number) => i % 4 === 0;
+  const isSparkle = (i: number) => i % 3 === 0; // pollen motes; the rest are drifting petals
 
   return {
     group,
     setSeason(s) {
       for (let i = 0; i < DAY; i++) {
-        if (isSparkle(i)) c.set('#fffbe8'); else c.set(s.petal).lerp(new THREE.Color('#ffffff'), h01(i + 50) * 0.4);
+        if (isSparkle(i)) c.set('#ffe08a'); else c.set(s.petal).lerp(new THREE.Color('#ffffff'), h01(i + 50) * 0.4);
         day.col.set([c.r, c.g, c.b], i * 3);
       }
       day.pts.geometry.attributes.aColor.needsUpdate = true;
@@ -138,12 +138,12 @@ export function createParticles(): Particles {
           const x = target.x - BOX_X / 2 + wrap(r1 * BOX_X + t * wind + Math.sin(t * 1.3 + i) * 0.3, BOX_X);
           const z = target.z + BOX_Z0 + wrap(r2 * BOX_Z + t * wind * 0.4, BOX_Z);
           const life = wrap(r3 * 5 + t * fall, 5); // 0..5 units of fall
-          const y = sp ? 0.6 + r3 * 2.2 + Math.sin(t * 0.7 + i) * 0.2 : 4.8 - life;
+          const y = sp ? 0.28 + r3 * 1.15 + Math.sin(t * 0.45 + i) * 0.16 : 4.8 - life;
           day.pos.set([x, groundAt(x, z) + y, z], i * 3);
-          const fade = sp ? Math.pow(0.5 + 0.5 * Math.sin(t * (2.2 + r1 * 2) + i * 1.7), 3) : Math.min(1, life * 2, (5 - life) * 2);
-          day.alpha[i] = (sp ? 0.9 : 0.75) * fade;
-          // petals flutter (their apparent size flips as they tumble); sparkles pulse a little
-          day.size[i] = sp ? 0.08 + r2 * 0.05 : (0.1 + r1 * 0.05) * (0.7 + 0.3 * Math.abs(Math.sin(t * (2.2 + r2 * 1.5) + i)));
+          const fade = sp ? Math.pow(0.55 + 0.45 * Math.sin(t * (1.4 + r1) + i * 1.7), 2) : Math.min(1, life * 2, (5 - life) * 2);
+          day.alpha[i] = (sp ? 0.85 : 0.75) * fade;
+          // petals flutter (their apparent size flips as they tumble); pollen drifts in a soft pulse
+          day.size[i] = sp ? 0.1 + r2 * 0.06 : (0.1 + r1 * 0.05) * (0.7 + 0.3 * Math.abs(Math.sin(t * (2.2 + r2 * 1.5) + i)));
         }
         for (const n of ['position', 'aAlpha', 'aSize']) day.pts.geometry.attributes[n].needsUpdate = true;
       }
@@ -155,7 +155,8 @@ export function createParticles(): Particles {
           const z = target.z + BOX_Z0 + wrap(r2 * BOX_Z + Math.cos(t * 0.27 + i * 1.3) * 1.4, BOX_Z);
           const y = 0.35 + r3 * 1.8 + Math.sin(t * 0.9 + i * 0.7) * 0.25;
           flies.pos.set([x, groundAt(x, z) + y, z], i * 3);
-          flies.alpha[i] = Math.pow(0.5 + 0.5 * Math.sin(t * (1.1 + r3) + i * 2.3), 2) * 0.9;
+          flies.alpha[i] = Math.pow(0.45 + 0.55 * Math.sin(t * (1.15 + r3) + i * 2.3), 2) * 0.95;
+          flies.size[i] = (0.1 + h01(i + 300) * 0.07) * (0.75 + 0.25 * flies.alpha[i]);
         }
         for (const n of ['position', 'aAlpha', 'aSize']) flies.pts.geometry.attributes[n].needsUpdate = true;
       }

@@ -178,6 +178,15 @@ function buildSet() {
   beam.position.y = 0.3 + 2.6; beam.renderOrder = 3;
   const lamp = new Batch().add(G.cyl(0.16, 0.24, 0.26, 14), PALETTE.gold, { y: 5.6 }).add(G.cyl(0.02, 0.02, 1.4, 6), PALETTE.gold, { y: 6.4 }).build();
   group.add(pool, beam, lamp);
+  // a warm key over the pedestal and a softer lamp by the mirror bulbs. Short range, no shadows,
+  // so they light the fitting room without reaching the island below.
+  const key = new THREE.PointLight('#fff1dc', 11, 8, 1.6);
+  key.position.set(0, 5.15, 0.35);
+  key.castShadow = false;
+  const mirrorLamp = new THREE.PointLight('#ffe3b8', 3.2, 3.4, 1.6);
+  mirrorLamp.position.set(0, 1.7, -1.45);
+  mirrorLamp.castShadow = false;
+  group.add(key, mirrorLamp);
 
   // ---- sparkles: 4-point stars billboarded at the camera ----
   const star = new THREE.Shape();
