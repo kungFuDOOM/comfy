@@ -6,6 +6,8 @@ import type { LightRig } from './lighting';
 import { graphicsQuality } from './quality';
 import { view } from '../weather';
 
+const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 const VERT = /* glsl */ `
 varying vec3 vDir;
 void main() {
@@ -110,7 +112,8 @@ export function createSky(): SkyDome {
       uniforms.uCloud.value.copy(cloud);
       uniforms.uSun.value.copy(rig.sky.sun);
       uniforms.uSunDir.value.copy(rig.sky.sunDir);
-      uniforms.uTime.value = t;
+      // clouds drift with uTime; hold them still when motion is reduced, the same way the breeze does
+      if (!reduced) uniforms.uTime.value = t;
       uniforms.uNight.value = rig.skyNight;
       const snowy = seasonId === 'snowfluff' ? 0.15 : 0;
       uniforms.uCover.value = Math.min(1, 0.36 + view.over * 0.55 + snowy);

@@ -1,6 +1,7 @@
 // Graphics quality for the light rig and post stack. Low skips bloom, grading and vignette.
-// The game save is never involved: this reads ?gfx= and the optional settings field, then the device.
-import { getGraphicsQuality, type GraphicsQuality } from '../settings';
+// The game save is never involved: ?gfx= is remembered on the optional settings field, then that
+// field, then the device. The choice is fixed for the page; a settings change reloads to apply it.
+import { getGraphicsQuality, setGraphicsQuality, type GraphicsQuality } from '../settings';
 
 export type GfxQuality = GraphicsQuality;
 
@@ -14,11 +15,16 @@ function autoQuality(): GfxQuality {
 
 let cached: GfxQuality | null = null;
 
-/** Resolved once per page load. ?gfx=low|medium|high wins, then a saved preference, then the device. */
+/** Resolved once per page load. ?gfx=low|medium|high wins and is stored for the next visit, then a saved preference, then the device. */
 export function graphicsQuality(): GfxQuality {
   if (cached) return cached;
   const q = new URLSearchParams(location.search).get('gfx');
-  cached = q === 'low' || q === 'medium' || q === 'high' ? q : getGraphicsQuality() ?? autoQuality();
+  if (q === 'low' || q === 'medium' || q === 'high') {
+    if (getGraphicsQuality() !== q) setGraphicsQuality(q);
+    cached = q;
+    return cached;
+  }
+  cached = getGraphicsQuality() ?? autoQuality();
   return cached;
 }
 

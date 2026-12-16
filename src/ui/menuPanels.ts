@@ -2,7 +2,9 @@
 import './scenes.css';
 import { VILLAGERS } from '../data';
 import { sfx } from '../audio';
-import { getMusicVolume, getSfxVolume, setMusicVolume, setSfxVolume } from '../settings';
+import { getMusicVolume, getSfxVolume, setGraphicsQuality, setMusicVolume, setSfxVolume, type GraphicsQuality } from '../settings';
+import { graphicsQuality } from '../render/quality';
+import { sceneActive } from '../render/stage';
 import { btn, h, openPanel } from './dom';
 import { hushbellLogo } from './mainMenu';
 import { bus } from '../bus';
@@ -36,11 +38,38 @@ function volumeCard(title: string, hint: string, get: () => number, set: (v: num
   );
 }
 
+const GFX_LABEL: Record<GraphicsQuality, string> = { low: 'Low', medium: 'Medium', high: 'High' };
+const GFX_TIERS: GraphicsQuality[] = ['low', 'medium', 'high'];
+
+/** Remember the tier on this device. A different tier reloads so shadows and the glow pass match it. */
+function chooseGraphics(v: GraphicsQuality) {
+  const running = graphicsQuality();
+  setGraphicsQuality(v);
+  if (v === running) return;
+  const url = new URL(location.href);
+  url.searchParams.delete('gfx');
+  const go = () => location.assign(url.href);
+  // in play, write the island first; the title and cutscenes already keep their own save.
+  // imported here, not at the top: game.ts loads the panel UI, which loads this file.
+  if (sceneActive()) { go(); return; }
+  void import('../game').then((m) => m.persist()).finally(go);
+}
+
+function graphicsCard(): HTMLElement {
+  const current = graphicsQuality();
+  return h('div', 'set-card',
+    h('div', 'set-head', h('span', 'set-title', 'Graphics')),
+    h('div', 'tabs', ...GFX_TIERS.map((id) => btn(GFX_LABEL[id], () => chooseGraphics(id), 'tab' + (id === current ? ' on' : '')))),
+    h('div', 'muted small', 'Low skips the soft glow and color grade, which is kinder on a phone. Remembered on this device, not in your island save.'),
+  );
+}
+
 const soundCards = () => [
   volumeCard('Music', 'The island band: a different tune for the menu, the arrival, every time of day, the café and the boutique.',
     getMusicVolume, setMusicVolume),
   volumeCard('Sound effects', 'Footsteps, pips, pickups, gifts, clicks and the little voice-blips when friends talk.',
     getSfxVolume, (v) => { setSfxVolume(v); sfx.coin(); }),
+  graphicsCard(),
 ];
 
 function controlsView(): HTMLElement[] {
