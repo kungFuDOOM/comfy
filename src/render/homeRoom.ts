@@ -85,8 +85,8 @@ function buildShell() {
   const BW = HOME_W, BD = HOME_D;
   // wainscoting: a cream panelled dado on both walls with raised panels, a rounded pink chair rail and a soft baseboard
   const DADO = 0.95;
-  trim.add(G.box(BW + 0.1, DADO, 0.06), TRIM, { x: B.x, y: FLOOR_Y + DADO / 2, z: Z0 + 0.03 });
-  trim.add(G.box(0.06, DADO, BD + 0.1), TRIM, { x: X0 + 0.03, y: FLOOR_Y + DADO / 2, z: B.z });
+  trim.add(G.rbox(BW + 0.1, DADO, 0.06, 0.018), TRIM, { x: B.x, y: FLOOR_Y + DADO / 2, z: Z0 + 0.03 });
+  trim.add(G.rbox(0.06, DADO, BD + 0.1, 0.018), TRIM, { x: X0 + 0.03, y: FLOOR_Y + DADO / 2, z: B.z });
   for (let i = 0; i < 8; i++) trim.add(G.rbox(0.78, 0.48, 0.04, 0.03), '#fffaf5', { x: X0 + 0.5 + i, y: FLOOR_Y + 0.58, z: Z0 + 0.075 });
   for (let i = 0; i < 6; i++) trim.add(G.rbox(0.04, 0.48, 0.78, 0.03), '#fffaf5', { x: X0 + 0.075, y: FLOOR_Y + 0.58, z: Z0 + 0.5 + i });
   trim.add(G.cyl(0.045, 0.045, BW + 0.1, 10), PINK, { x: B.x, y: FLOOR_Y + DADO + 0.02, z: Z0 + 0.07, rz: Math.PI / 2 });
@@ -103,7 +103,7 @@ function buildShell() {
   for (let i = 0; i < 20; i++) trim.add(G.ball(0.1, 8), i % 2 ? TRIM : BLUSH, { x: X0 + 0.2 + i * 0.4, y: FLOOR_Y + WALL_H - 0.12, z: Z0 + 0.06, s: [1, 0.7, 0.45] });
   for (let i = 0; i < 15; i++) trim.add(G.ball(0.1, 8), i % 2 ? TRIM : BLUSH, { x: X0 + 0.06, y: FLOOR_Y + WALL_H - 0.12, z: Z0 + 0.2 + i * 0.4, s: [0.45, 0.7, 1] });
   // floor edge slab: a thick cream-and-pink plinth so the room reads like a toy diorama, with a scalloped lip on the open sides
-  trim.add(G.box(BW + 0.4, 0.5, BD + 0.4), '#ffd9e6', { x: B.x, y: FLOOR_Y - 0.29, z: B.z });
+  trim.add(G.rbox(BW + 0.4, 0.5, BD + 0.4, 0.08, 2), '#ffd0e4', { x: B.x, y: FLOOR_Y - 0.29, z: B.z });
   trim.add(G.rbox(BW + 0.46, 0.1, BD + 0.46, 0.04), '#fff4f8', { x: B.x, y: FLOOR_Y - 0.1, z: B.z });
   for (let i = 0; i < 17; i++) trim.add(G.ball(0.13, 8), i % 2 ? '#fff4f8' : '#ffc3da', { x: X0 - 0.2 + i * 0.525, y: FLOOR_Y - 0.36, z: Z0 + BD + 0.2, s: [1, 0.8, 0.5] });
   for (let i = 0; i < 13; i++) trim.add(G.ball(0.13, 8), i % 2 ? '#fff4f8' : '#ffc3da', { x: X0 + BW + 0.2, y: FLOOR_Y - 0.36, z: Z0 - 0.2 + i * 0.533, s: [0.5, 0.8, 1] });
@@ -114,8 +114,8 @@ function buildShell() {
   trim.add(arch(0.85, 0.08), PINK, { x: wx, y: wy + 0.55, z: wz });
   trim.add(G.box(1.4, 1.1, 0.1), '#bfe6ff', { x: wx, y: wy - 0.1, z: wz + 0.02 });
   trim.add(arch(0.7, 0.1), '#d4efff', { x: wx, y: wy + 0.45, z: wz + 0.02 });
-  trim.add(G.box(0.07, 1.6, 0.12), '#ffffff', { x: wx, y: wy + 0.1, z: wz + 0.04 });
-  trim.add(G.box(1.4, 0.07, 0.12), '#ffffff', { x: wx, y: wy + 0.1, z: wz + 0.04 });
+  trim.add(G.rbox(0.08, 1.6, 0.12, 0.02), '#ffffff', { x: wx, y: wy + 0.1, z: wz + 0.04 });
+  trim.add(G.rbox(1.4, 0.08, 0.12, 0.02), '#ffffff', { x: wx, y: wy + 0.1, z: wz + 0.04 });
   trim.add(G.torus(0.72, 0.035, 20, Math.PI), '#ffffff', { x: wx, y: wy + 0.45, z: wz + 0.05 });
   for (const [cx, cy, r] of [[-0.35, 0.05, 0.16], [-0.18, 0.1, 0.2], [0.0, 0.04, 0.15], [0.42, -0.35, 0.12], [0.56, -0.32, 0.15]] as [number, number, number][]) trim.add(G.ball(r, 8), '#ffffff', { x: wx + cx, y: wy + cy, z: wz + 0.05, s: [1, 0.75, 0.15] }); // clouds in the sky
   trim.add(G.rbox(1.95, 0.1, 0.36, 0.04), '#ffffff', { x: wx, y: wy - 0.8, z: wz + 0.15 });
@@ -135,7 +135,7 @@ function buildShell() {
   for (let i = 0; i < 9; i++) trim.add(G.ball(0.15, 8), i % 2 ? '#ff8fb6' : '#ffc0d8', { x: wx - 1.2 + i * 0.3, y: wy + 0.97, z: wz + 0.16, s: [1, 0.7, 0.45] });
   // a framed heart picture on the side wall, a little shelf of cups under it, and two warm wall sconces
   trim.add(G.rbox(0.08, 0.9, 0.9, 0.03), '#fff6ef', { x: X0 + 0.06, y: FLOOR_Y + 2.1, z: Z0 + 2.2 });
-  trim.add(G.box(0.1, 0.7, 0.7), '#ffd0e2', { x: X0 + 0.08, y: FLOOR_Y + 2.1, z: Z0 + 2.2 });
+  trim.add(G.rbox(0.1, 0.7, 0.7, 0.03), '#ffd0e2', { x: X0 + 0.08, y: FLOOR_Y + 2.1, z: Z0 + 2.2 });
   trim.add(G.ball(0.2, 10), '#ff6f9f', { x: X0 + 0.15, y: FLOOR_Y + 2.1, z: Z0 + 2.2, s: [0.4, 1, 1] });
   trim.add(G.rbox(0.26, 0.05, 1.1, 0.02), '#ffffff', { x: X0 + 0.15, y: FLOOR_Y + 1.48, z: Z0 + 2.2 });
   for (const [dz, c] of [[-0.35, '#ffb3cf'], [0, '#ffffff'], [0.35, '#bfe6ff']] as [number, string][]) {

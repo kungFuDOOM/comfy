@@ -61,7 +61,8 @@ export function createBalloon(): Balloon {
   // ropes from the rim up to the mouth
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + (i * Math.PI) / 2;
-    const r0 = 0.5 * BASKET_W, x0 = Math.sin(a) * r0, z0 = Math.cos(a) * r0, x1 = Math.sin(a) * 0.33, z1 = Math.cos(a) * 0.33;
+    // Outer rim. Ropes at 0.5 * BASKET_W were clipped by wide brims (the blushing rodeo hat) by up to ~0.087.
+    const r0 = 0.68 * BASKET_W, x0 = Math.sin(a) * r0, z0 = Math.cos(a) * r0, x1 = Math.sin(a) * 0.33, z1 = Math.cos(a) * 0.33;
     const dx = x1 - x0, dy = MOUTH_Y - 0.56, dz = z1 - z0, len = Math.hypot(dx, dy, dz);
     b.add(G.cyl(0.016, 0.016, len, 6), '#fff6ee', { x: (x0 + x1) / 2, y: 0.56 + dy / 2, z: (z0 + z1) / 2, dir: [dx, dy, dz] });
   }
