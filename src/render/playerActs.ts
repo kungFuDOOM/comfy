@@ -395,7 +395,7 @@ export function createPlayerActs(rig: PlayerRig): PlayerActs {
   };
 
   const P = newPose(), cur = newPose();
-  let w = 0, seqSeen = -1, lastT = 0, prevT = 0, acc = 0;
+  let w = 0, seqSeen = -1, lastT = 0, prevT = 0, acc = 0, popT = 0;
   let curAct: Act | null = null;
   const v = new THREE.Vector3(), tip = new THREE.Vector3(), bob = new THREE.Vector3(), water = new THREE.Vector3();
   const a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), c3 = new THREE.Vector3(), d3 = new THREE.Vector3();
@@ -630,7 +630,8 @@ export function createPlayerActs(rig: PlayerRig): PlayerActs {
         if (t > 0.52) show(crop(a.item ?? ''), 'RU');
         P.ax[0] = P.ax[1] = mix(mix(-1.0 * c, -2.65, lift), -0.3, lower) + Math.sin(t * 32) * 0.07 * hump(t, 0.18, 0.5);
         P.az[0] = P.az[1] = mix(-0.12, REST_Z, lower);
-        P.drop += 0.1 * hump(t, 0.55, 0.82);
+        P.drop += 0.1 * hump(t, 0.55, 0.82) + 0.07 * pulse(t, 0.66, 0.06);
+        P.sq += 0.1 * pulse(t, 0.66, 0.05) - 0.07 * pulse(t, 0.52, 0.04);
         P.hx -= 0.2 * lift * (1 - lower);
         break;
       }
@@ -669,6 +670,8 @@ export function createPlayerActs(rig: PlayerRig): PlayerActs {
         if (t < 0.75) show(prop('gift'), 'RU');
         P.ax[0] = P.ax[1] = mix(-1.35 * out, -0.2, back); P.az[0] = P.az[1] = mix(-0.2, REST_Z, back);
         P.lean = 0.12 * out * (1 - back); P.hx = 0.15 * hump(t, 0.4, 0.9);
+        P.sq += 0.08 * pulse(t, 0.7, 0.06);
+        P.drop += 0.09 * hump(t, 0.55, 0.92);
         break;
       }
       case 'place': {
@@ -771,8 +774,13 @@ export function createPlayerActs(rig: PlayerRig): PlayerActs {
         break;
       }
       case 'harvest':
-        if (hit(0.55)) { target(v, 0.08); puff(v, ['#d7ab8e', '#e8c4a8'], 3); }
-        if (hit(0.62)) { handPos(0); sparkle(v, 9); bits(v, ['#8fe0a0', '#c8f0dc'], 5, 1.8); }
+        if (hit(0.55)) { target(v, 0.08); puff(v, ['#d7ab8e', '#e8c4a8', '#fff4e6'], 4, [0.2, 0.32]); }
+        if (hit(0.62)) {
+          handPos(0);
+          sparkle(v, 14, ['#fff3a8', '#8fe0a0', '#ffb3cf', '#ffffff'], 0.32);
+          bits(v, ['#8fe0a0', '#c8f0dc', '#fff3a8'], 8, 2.4);
+          hearts(v, 3);
+        }
         break;
       case 'brew': {
         const m = cache.get('mug');
@@ -794,7 +802,15 @@ export function createPlayerActs(rig: PlayerRig): PlayerActs {
         break;
       }
       case 'wave': if (hit(0.15)) { overHead(v, 1.75); hearts(v, 1); } break;
-      case 'give': if (hit(0.72)) { target(v, 0.9); hearts(v, 4); const g = cache.get('gift'); if (g) { tipPos(g); puff(v, ['#ffffff', '#ffe9f1'], 2, [0.16, 0.24]); } } break;
+      case 'give':
+        if (hit(0.72)) {
+          target(v, 1.05);
+          hearts(v, 8);
+          sparkle(v, 12, ['#ff8fb6', '#fff3a8', '#ffffff', '#ffd9e8'], 0.36);
+          const g = cache.get('gift');
+          if (g) { tipPos(g); puff(v, ['#ffffff', '#ffe9f1', '#ffd9e8'], 4, [0.18, 0.3]); }
+        }
+        break;
       case 'place': if (hit(0.45)) { target(v, 0.2); sparkle(v, 7); } break;
       case 'reach': if (hit(0.55)) { handPos(0); sparkle(v, 10, ['#ffe27a', '#ffb3cf', '#ffffff']); } break;
       case 'sip':
@@ -933,8 +949,21 @@ export function createPlayerActs(rig: PlayerRig): PlayerActs {
       while (fxQueue.length) {
         const f = fxQueue.shift()!;
         const ux = f.x / TS, uz = f.y / TS;
-        v.set(ux, heightAtUnits(ux, uz) + 0.35, uz);
-        sparkle(v, 8); hearts(v, 1);
+        v.set(ux, heightAtUnits(ux, uz) + 0.45, uz);
+        sparkle(v, 14, PASTEL, 0.36);
+        hearts(v, 2);
+        celebrate.burst(v, { count: 8, colors: ['#fff3a8', '#ffffff', '#ffd9e8', '#c9f2e3'], shapes: [Shape.Star], spread: 0.22, speed: 1.7, up: 2.6, gravity: 2.2, size: [0.12, 0.22], life: [0.55, 0.9] });
+        popT = 0.28;
+      }
+      if (popT > 0) {
+        const u = 1 - popT / 0.28;
+        const s = Math.sin(Math.min(1, u) * Math.PI);
+        const m = rig.model;
+        m.scale.x *= 1 + s * 0.08;
+        m.scale.y *= 1 - s * 0.14;
+        m.scale.z *= 1 + s * 0.08;
+        m.position.y += s * 0.06;
+        popT = Math.max(0, popT - dt);
       }
     },
   };

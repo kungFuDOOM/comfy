@@ -234,8 +234,8 @@ function chalkboard(x: number, z: number): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   const b = new Batch();
-  b.add(G.box(0.62, 0.86, 0.05), PALETTE.wood, { y: 0.45, z: 0, rx: -0.38 });
-  b.add(G.box(0.62, 0.8, 0.04), '#c08d70', { y: 0.42, z: -0.3, rx: 0.3 });
+  b.add(G.rbox(0.62, 0.86, 0.05, 0.018), PALETTE.wood, { y: 0.45, z: 0, rx: -0.38 });
+  b.add(G.rbox(0.62, 0.8, 0.04, 0.014), '#c08d70', { y: 0.42, z: -0.3, rx: 0.3 });
   g.add(b.build());
   const face = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.72), chalkboardMaterial());
   face.position.set(0, 0.462, 0.03); // just proud of the board's front face
@@ -733,6 +733,10 @@ export function createProp(p: Prop): THREE.Group | null {
       k.v.add(G.cyl(0.06, 0.08, 0.16, 14), '#ffd0e2', { y: 1.14 });
       k.v.add(G.ball(0.18, 20), '#ffd36e', { y: 1.3 });
       k.v.add(G.ball(0.06, 12), '#fff3c4', { x: -0.06, y: 1.38, z: 0.12 });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        blossomTuft(k.deco, Math.cos(a) * 1.28, 0.02, Math.sin(a) * 1.28, 0.8, i % 2 ? ['#ff8fb6', '#fff3a8', '#ffffff'] : ['#ffffff', '#ffc9dc', '#ffe08a']);
+      }
       g.add(contactShadow(2.8));
       g.userData.fountain = true;
       break;
@@ -868,27 +872,34 @@ export function createCottage(spec: TownHomeSpec): THREE.Group {
   const front = D / 2 + 0.02;
   g.position.set(spec.x + 1.5, tileHeight(spec.x + 1, spec.y + 2), spec.y + 1.5);
 
-  // shell: walls, plinth, front corner posts, roof with white piping and two rows of shingle bumps
-  k.v.add(G.box(W, wallH, D), '#fff4e6', { y: wallH / 2 });
-  k.v.add(G.box(W + 0.1, 0.26, D + 0.1), '#f3d6e0', { y: 0.13 });
-  for (const sx of [-1, 1]) k.v.add(G.box(0.16, wallH, 0.16), '#ffffff', { x: sx * (W / 2 - 0.04), y: wallH / 2, z: D / 2 - 0.04 });
+  // shell: rounded walls, plinth, round front posts, roof with white piping and two rows of shingle bumps
+  k.v.add(G.rbox(W, wallH, D, 0.1, 2), '#fff6ea', { y: wallH / 2 });
+  k.v.add(G.rbox(W + 0.12, 0.28, D + 0.12, 0.07), '#f7c9dc', { y: 0.14 });
+  for (const sx of [-1, 1]) {
+    const px = sx * (W / 2 - 0.04), pz = D / 2 - 0.04;
+    k.v.add(G.cyl(0.1, 0.11, wallH, 12), '#ffffff', { x: px, y: wallH / 2, z: pz });
+    k.v.add(G.torus(0.11, 0.028, 12), '#ffffff', { x: px, y: 0.32, z: pz, rx: Math.PI / 2 });
+  }
   k.v.add(roofGeo(roofW, roofD, roofH), spec.roof, { y: wallH });
-  k.v.add(G.cyl(0.08, 0.08, roofW + 0.1, 10), '#ffffff', { y: wallH + roofH, rz: Math.PI / 2 });
-  k.v.add(G.cyl(0.07, 0.07, roofW + 0.06, 10), '#ffffff', { y: wallH + 0.03, z: roofD / 2, rz: Math.PI / 2 });
+  k.v.add(G.cyl(0.08, 0.08, roofW + 0.1, 12), '#ffffff', { y: wallH + roofH, rz: Math.PI / 2 });
+  for (const sx of [-1, 1]) k.v.add(G.ball(0.11, 10), '#ffffff', { x: sx * (roofW / 2 + 0.02), y: wallH + roofH });
+  k.v.add(G.cyl(0.07, 0.07, roofW + 0.06, 12), '#ffffff', { y: wallH + 0.03, z: roofD / 2, rz: Math.PI / 2 });
   const slope = Math.atan2(roofH, roofD / 2);
   for (let r = 1; r <= 2; r++) {
     const s = (r / 3) * Math.hypot(roofH, roofD / 2);
     k.v.add(G.cyl(0.04, 0.04, roofW - 0.1, 8), '#ffffff', { y: wallH + s * Math.sin(slope) + 0.02, z: roofD / 2 - s * Math.cos(slope), rz: Math.PI / 2, s: [1, 1, 0.6] });
   }
-  // a stubby chimney near the ridge
-  k.v.add(G.box(0.4, 0.9, 0.4), '#ffc3da', { x: W / 2 - 0.55, y: wallH + 0.8, z: -0.35 });
-  k.v.add(G.box(0.5, 0.1, 0.5), '#ffffff', { x: W / 2 - 0.55, y: wallH + 1.28, z: -0.35 });
+  // a stubby rounded chimney near the ridge, with a gold band and a little cap
+  k.v.add(G.rbox(0.38, 0.82, 0.38, 0.08), '#ffb3d0', { x: W / 2 - 0.55, y: wallH + 0.78, z: -0.35 });
+  k.v.add(G.torus(0.2, 0.03, 12), PALETTE.gold, { x: W / 2 - 0.55, y: wallH + 1.05, z: -0.35, rx: Math.PI / 2 });
+  k.v.add(G.rbox(0.48, 0.1, 0.48, 0.04), '#ffffff', { x: W / 2 - 0.55, y: wallH + 1.22, z: -0.35 });
+  k.v.add(G.ball(0.08, 8), '#fff6ea', { x: W / 2 - 0.55, y: wallH + 1.3, z: -0.35 });
 
   // door: white frame, the friend's color, a gold knob, a step, and a tiny heart above it
-  k.v.add(G.box(0.74, 1.2, 0.08), '#ffffff', { y: 0.6 + 0.13, z: front });
-  k.v.add(G.box(0.58, 1.1, 0.08), spec.door, { y: 0.55 + 0.13, z: front + 0.03 });
+  k.v.add(G.rbox(0.78, 1.22, 0.08, 0.035), '#ffffff', { y: 0.61 + 0.13, z: front });
+  k.v.add(G.rbox(0.58, 1.08, 0.08, 0.03), spec.door, { y: 0.54 + 0.13, z: front + 0.03 });
   k.v.add(G.ball(0.045, 8), PALETTE.gold, { x: 0.17, y: 0.65, z: front + 0.1 });
-  k.v.add(G.box(0.95, 0.08, 0.3), '#ffffff', { y: 0.04, z: front + 0.18 });
+  k.v.add(G.rbox(0.98, 0.1, 0.32, 0.04), '#ffffff', { y: 0.05, z: front + 0.18 });
   for (const dx of [-0.045, 0.045]) k.v.add(G.ball(0.055, 8), '#ff8fb6', { x: dx, y: 1.5, z: front + 0.03, s: [1, 1, 0.35] });
   k.v.add(G.cone(0.1, 0.12, 3), '#ff8fb6', { y: 1.42, z: front + 0.03, rz: Math.PI, s: [1, 1, 0.3] });
   // windows with flower boxes either side of the door

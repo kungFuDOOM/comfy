@@ -48,6 +48,15 @@ function strideShape(phase: number): number {
   return linear * 0.8 + Math.sin(phase) * 0.2;
 }
 
+/** 1 open, dipping to ~0.12 and back on a short sine so the lids ease shut instead of snapping. */
+function eyeBlink(t: number, off: number): number {
+  const p = (t + off * 3) % 3.7;
+  const dur = 0.16;
+  if (p > dur) return 1;
+  const shut = Math.sin((p / dur) * Math.PI);
+  return 1 - shut * 0.88;
+}
+
 /** Point on the head surface. yaw 0 = face front (+z), pitch up. `out` pushes along the radius. */
 function on(yaw: number, pitch: number, out = 1): [number, number, number] {
   const y = yaw * DEG, p = pitch * DEG;
@@ -298,14 +307,15 @@ function buildEyes(): THREE.Group {
       q.setFromUnitVectors(z, n.set(...nrm(yaw, V_EYE_PITCH)));
       place.compose(pos.set(p[0], p[1] - ey, p[2]), q, one);
       const d = new Batch()
-        .add(G.ball(1, 20), EYE, { s: [0.066, 0.083, 0.024] })
-        .add(G.ball(1, 16), '#7a3d63', { y: -0.024, z: 0.012, s: [0.05, 0.048, 0.013] })
-        .add(G.ball(1, 12), '#d98ab4', { y: -0.05, z: 0.016, s: [0.032, 0.02, 0.008] })
-        .add(G.torus(0.07, 0.009, 16, Math.PI * 0.8), EYE, { y: 0.006, z: 0.012, rz: Math.PI * 0.1, s: [1, 1.12, 0.7] });
+        .add(G.ball(1, 20), EYE, { s: [0.07, 0.088, 0.026] })
+        .add(G.ball(1, 16), '#7a3d63', { y: -0.024, z: 0.014, s: [0.054, 0.05, 0.014] })
+        .add(G.ball(1, 12), '#e7a0c4', { y: -0.052, z: 0.018, s: [0.034, 0.022, 0.008] })
+        .add(G.torus(0.074, 0.01, 16, Math.PI * 0.82), EYE, { y: 0.008, z: 0.014, rz: Math.PI * 0.1, s: [1, 1.14, 0.7] })
+        .add(G.torus(0.05, 0.007, 12, Math.PI * 0.7), '#c96b96', { y: -0.05, z: 0.016, rz: Math.PI * 1.05, s: [1.05, 0.7, 0.55] });
       const sh = new Batch()
-        .add(G.ball(0.024, 12), '#ffffff', { x: -0.022, y: 0.03, z: 0.026 })
-        .add(G.ball(0.011, 8), '#ffffff', { x: 0.024, y: -0.03, z: 0.022 })
-        .add(G.ball(0.007, 6), '#ffffff', { x: 0.008, y: 0.045, z: 0.024 });
+        .add(G.ball(0.028, 12), '#ffffff', { x: -0.022, y: 0.034, z: 0.028 })
+        .add(G.ball(0.012, 8), '#ffffff', { x: 0.026, y: -0.028, z: 0.024 })
+        .add(G.ball(0.008, 6), '#fff6fb', { x: 0.006, y: 0.05, z: 0.026 });
       dark.push(d.geometry().applyMatrix4(place));
       shine.push(sh.geometry().applyMatrix4(place));
     }
@@ -408,15 +418,16 @@ function buildPlayerEyes(): { eyes: THREE.Group; closed: THREE.Mesh } {
     place.compose(pos.set(p[0], p[1] - ey, p[2]), q, one);
     // one eye, facing +z with its centre on the head surface
     const d = new Batch()
-      .add(G.ball(1, 22), P_EYE, { s: [0.066, 0.085, 0.024] })
-      .add(G.ball(1, 18), P_EYE_MID, { y: -0.023, z: 0.013, s: [0.052, 0.052, 0.012] })
-      .add(G.ball(1, 14), P_EYE_LOW, { y: -0.05, z: 0.016, s: [0.036, 0.022, 0.008] })
-      .add(G.torus(0.074, 0.012, 20, Math.PI * 0.84), P_LASH, { y: 0.004, z: 0.012, rz: Math.PI * 0.08, s: [1, 1.13, 0.7] })
-      .add(G.capsule(0.011, 0.034, 6, 12), P_LASH, { x: sx * 0.074, y: 0.06, z: 0.008, rz: -sx * 0.95 });
+      .add(G.ball(1, 22), P_EYE, { s: [0.07, 0.09, 0.026] })
+      .add(G.ball(1, 18), P_EYE_MID, { y: -0.022, z: 0.014, s: [0.054, 0.054, 0.013] })
+      .add(G.ball(1, 14), P_EYE_LOW, { y: -0.05, z: 0.018, s: [0.038, 0.024, 0.008] })
+      .add(G.torus(0.076, 0.012, 20, Math.PI * 0.86), P_LASH, { y: 0.006, z: 0.014, rz: Math.PI * 0.08, s: [1, 1.14, 0.7] })
+      .add(G.torus(0.052, 0.007, 14, Math.PI * 0.72), '#e7a0c0', { y: -0.052, z: 0.016, rz: Math.PI * 1.04, s: [1.05, 0.72, 0.55] })
+      .add(G.capsule(0.011, 0.036, 6, 12), P_LASH, { x: sx * 0.076, y: 0.062, z: 0.01, rz: -sx * 0.95 });
     const s = new Batch()
-      .add(G.ball(0.026, 14), '#ffffff', { x: -0.022, y: 0.031, z: 0.026 })
-      .add(G.ball(0.012, 10), '#ffffff', { x: 0.025, y: -0.031, z: 0.022 })
-      .add(G.ball(0.007, 6), '#ffffff', { x: 0.006, y: 0.048, z: 0.024 });
+      .add(G.ball(0.03, 14), '#ffffff', { x: -0.022, y: 0.034, z: 0.028 })
+      .add(G.ball(0.013, 10), '#ffffff', { x: 0.026, y: -0.028, z: 0.024 })
+      .add(G.ball(0.008, 6), '#fff4f8', { x: 0.004, y: 0.052, z: 0.026 });
     const c = new Batch()
       .add(G.torus(0.056, 0.012, 18, Math.PI * 0.8), P_LASH, { y: -0.02, z: 0.012, rz: Math.PI * 0.1 })
       .add(G.capsule(0.009, 0.026, 6, 12), P_LASH, { x: sx * 0.058, y: -0.004, z: 0.01, rz: -sx * 1.2 });
@@ -598,15 +609,16 @@ function build(sp: Spec) {
       const crest = Math.max(0, (hop - 0.93) / 0.07);
       const air = runK * crest * crest * 0.09 * w;
       const sq = (hop - 0.45) * w * (0.65 + runK * 0.45);
-      model.position.y = (hop * (0.04 + runK * 0.1) + air) * w * sp.scale + Math.sin(t * 2.1 + off) * 0.006 * idle;
+      model.position.y = (hop * (0.045 + runK * 0.11) + air) * w * sp.scale + Math.sin(t * 2.1 + off) * 0.008 * idle;
       model.rotation.x = (0.06 + runK * 0.24) * w; // a little lean on a walk, a clear tip forward while running
-      model.scale.set(sp.scale * (1 - sq * 0.05), sp.scale * (1 + sq * (0.09 + runK * 0.04)), sp.scale * (1 - sq * 0.05));
+      // stretch tall at the top of a step, squash wide as a foot lands
+      model.scale.set(sp.scale * (1 - sq * 0.09), sp.scale * (1 + sq * (0.15 + runK * 0.05)), sp.scale * (1 - sq * 0.09));
       // idle: a slow, gentle weight shift from foot to foot under the breathing
       const shift = Math.sin(t * 0.55 + off * 1.3);
       model.rotation.z = s * (0.04 + runK * 0.04) * w + shift * 0.022 * idle;
       body.rotation.y = s * (0.06 + runK * 0.08) * w;
       // breathing fades out as the stride fades in
-      body.scale.set(1 - br * 0.014 * idle, 1 + br * 0.035 * idle, 1 - br * 0.014 * idle);
+      body.scale.set(1 - br * 0.018 * idle, 1 + br * 0.046 * idle, 1 - br * 0.018 * idle);
       head.position.y = HEAD_Y + br * 0.016 * idle - (1 - hop) * (0.016 + runK * 0.018) * w;
       head.rotation.y = s * (0.045 + runK * 0.06) * w;
       head.rotation.z = Math.sin(t * 1.1 + off) * 0.035 * idle - shift * 0.02 * idle - s * (0.045 + runK * 0.03) * w;
@@ -643,7 +655,7 @@ function build(sp: Spec) {
       if (topper) topper.scale.y = 1 + ((1 - hop) * (0.03 + runK * 0.03) * w + br * 0.008 * idle);
       const ex = EXPR[expr];
       eyes.scale.x = eyeK * ex.x;
-      eyes.scale.y = Math.min(ex.y, (t + off * 3) % 3.7 < 0.12 ? 0.12 : 1) * eyeK; // blink
+      eyes.scale.y = Math.min(ex.y, eyeBlink(t, off)) * eyeK;
       if (closedEyes) {
         // the happy face swaps the open eyes for ^^ arcs
         const shut = !!ex.closed;

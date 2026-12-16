@@ -26,16 +26,15 @@ export interface PetMesh extends ActorMesh {
 const EYE = '#4f2b40', BLUSH = '#ff9dbd', NOSE = '#ff8fb6';
 // shared by every part (one pet on screen), so smoother segment counts cost almost nothing
 const sphere = new THREE.SphereGeometry(1, 26, 20);
-const cone = new THREE.ConeGeometry(1, 1, 18);
 const capsule = new THREE.CapsuleGeometry(1, 1, 6, 16);
 const torus = new THREE.TorusGeometry(1, 0.22, 12, 28);
 const halfSphere = new THREE.SphereGeometry(1, 26, 12, 0, Math.PI * 2, 0, Math.PI / 2);
 
-function part(geo: THREE.BufferGeometry, color: string, s: [number, number, number], p: [number, number, number] = [0, 0, 0], parent?: THREE.Object3D): THREE.Mesh {
+function part(geo: THREE.BufferGeometry, color: string, s: [number, number, number], p: [number, number, number] = [0, 0, 0], parent?: THREE.Object3D, shadow = true): THREE.Mesh {
   const m = new THREE.Mesh(geo, toon(color));
   m.scale.set(s[0], s[1], s[2]);
   m.position.set(p[0], p[1], p[2]);
-  m.castShadow = true;
+  m.castShadow = m.receiveShadow = shadow;
   parent?.add(m);
   return m;
 }
@@ -62,7 +61,7 @@ function baseRig(c: Coat): Rig {
   const body = pivot(model, 0, 0.27, 0);
   part(sphere, c.body, [0.25, 0.21, 0.32], [0, 0, 0], body);
   part(sphere, c.accent, [0.19, 0.12, 0.22], [0, -0.1, 0.07], body); // belly
-  if (c.spots) for (const [x, y, z, k] of [[0.2, 0.08, -0.12, 1], [0.22, -0.02, -0.04, 0.8], [-0.2, 0.1, -0.14, 0.9]] as const) part(sphere, '#a8734f', [0.035 * k, 0.03 * k, 0.012], [x, y, z], body).rotation.y = Math.PI / 2;
+  if (c.spots) for (const [x, y, z, k] of [[0.2, 0.08, -0.12, 1], [0.22, -0.02, -0.04, 0.8], [-0.2, 0.1, -0.14, 0.9]] as const) part(sphere, '#c48962', [0.04 * k, 0.034 * k, 0.014], [x, y, z], body, false).rotation.y = Math.PI / 2;
   const legs: THREE.Group[] = [];
   for (const [x, z] of [[-0.12, 0.17], [0.12, 0.17], [-0.13, -0.17], [0.13, -0.17]] as const) {
     const leg = pivot(body, x, -0.1, z);
@@ -73,13 +72,17 @@ function baseRig(c: Coat): Rig {
   const head = pivot(body, 0, 0.17, 0.27);
   part(sphere, c.body, [0.23, 0.2, 0.2], [0, 0.07, 0], head);
   part(sphere, c.accent, [0.12, 0.08, 0.08], [0, -0.01, 0.13], head); // muzzle
-  for (const sx of [-1, 1]) part(sphere, BLUSH, [0.045, 0.03, 0.015], [sx * 0.14, 0.0, 0.17], head).rotation.y = sx * 0.6;
-  part(sphere, NOSE, [0.03, 0.022, 0.022], [0, 0.03, 0.2], head);
+  for (const sx of [-1, 1]) part(sphere, BLUSH, [0.05, 0.032, 0.016], [sx * 0.14, -0.01, 0.175], head, false).rotation.y = sx * 0.6;
+  part(sphere, NOSE, [0.032, 0.024, 0.022], [0, 0.03, 0.205], head, false);
+  part(sphere, '#ffffff', [0.01, 0.008, 0.008], [-0.01, 0.038, 0.22], head, false);
   const eyes = pivot(head, 0, 0.09, 0.18);
   for (const sx of [-1, 1]) {
-    part(sphere, EYE, [0.037, 0.048, 0.02], [sx * 0.085, 0, 0], eyes);
-    part(sphere, '#ffffff', [0.013, 0.015, 0.01], [sx * 0.085 - 0.01, 0.017, 0.015], eyes);
-    part(sphere, '#ffffff', [0.006, 0.006, 0.006], [sx * 0.085 + 0.012, -0.016, 0.016], eyes);
+    part(sphere, EYE, [0.042, 0.054, 0.022], [sx * 0.086, 0.004, 0.01], eyes, false);
+    part(sphere, '#7a3d63', [0.028, 0.03, 0.012], [sx * 0.086, -0.012, 0.02], eyes, false);
+    part(sphere, '#f0b0cc', [0.016, 0.012, 0.008], [sx * 0.086, -0.028, 0.026], eyes, false);
+    part(sphere, c.body, [0.044, 0.014, 0.016], [sx * 0.086, 0.046, 0.02], eyes, false);
+    part(sphere, '#ffffff', [0.016, 0.018, 0.01], [sx * 0.086 - 0.012, 0.02, 0.024], eyes, false);
+    part(sphere, '#ffffff', [0.007, 0.007, 0.006], [sx * 0.086 + 0.014, -0.012, 0.022], eyes, false);
   }
   const tail = pivot(body, 0, 0.04, -0.3);
   const headTop = pivot(head, 0, 0.24, -0.01);
@@ -92,13 +95,13 @@ function baseRig(c: Coat): Rig {
 function buildKitten(c: Coat): Rig {
   const r = baseRig(c);
   for (const sx of [-1, 1]) {
-    const ear = pivot(r.head, sx * 0.13, 0.2, -0.02);
-    part(cone, c.body, [0.08, 0.15, 0.06], [0, 0.05, 0], ear);
-    part(cone, c.inner, [0.05, 0.1, 0.03], [0, 0.04, 0.03], ear);
-    ear.rotation.z = -sx * 0.25;
+    const ear = pivot(r.head, sx * 0.13, 0.22, -0.02);
+    part(capsule, c.body, [0.055, 0.11, 0.04], [0, 0.08, 0], ear);
+    part(capsule, c.inner, [0.032, 0.08, 0.022], [0, 0.08, 0.02], ear, false);
+    ear.rotation.z = -sx * 0.22;
     r.ears.push(ear);
-    // whiskers: thin pale bars
-    for (const dy of [-0.012, 0.014]) part(capsule, '#ffffff', [0.004, 0.07, 0.004], [sx * 0.2, 0.025 + dy, 0.15], r.head).rotation.z = Math.PI / 2 + dy * 4;
+    // whiskers: thin pale bars, too small to cast a shadow
+    for (const dy of [-0.012, 0.014]) part(capsule, '#fffaf6', [0.004, 0.08, 0.004], [sx * 0.2, 0.02 + dy, 0.16], r.head, false).rotation.z = Math.PI / 2 + dy * 4;
   }
   // a long, curvy tail
   part(capsule, c.body, [0.045, 0.14, 0.045], [0, 0.12, -0.04], r.tail).rotation.x = -0.45;
@@ -110,12 +113,13 @@ function buildPuppy(c: Coat): Rig {
   const r = baseRig(c);
   for (const sx of [-1, 1]) {
     // floppy ears hang from the top of the head
-    const ear = pivot(r.head, sx * 0.17, 0.2, 0.0);
-    part(sphere, c.inner === c.body ? c.accent : darken(c.body), [0.07, 0.15, 0.1], [sx * 0.03, -0.1, 0], ear);
-    ear.rotation.z = sx * 0.28;
+    const ear = pivot(r.head, sx * 0.16, 0.22, 0.0);
+    part(capsule, c.inner === c.body ? c.accent : darken(c.body), [0.05, 0.14, 0.07], [sx * 0.02, -0.1, 0], ear);
+    part(capsule, c.inner, [0.03, 0.1, 0.04], [sx * 0.02, -0.1, 0.03], ear, false);
+    ear.rotation.z = sx * 0.32;
     r.ears.push(ear);
   }
-  part(sphere, '#ff9fb4', [0.04, 0.012, 0.05], [0, -0.07, 0.19], r.head); // tongue tip
+  part(sphere, '#ff8eae', [0.045, 0.016, 0.05], [0, -0.06, 0.195], r.head, false); // tongue tip
   part(sphere, c.accent, [0.055, 0.07, 0.04], [0, 0.2, 0.1], r.head); // forehead blaze
   // short wagging tail
   part(capsule, c.body, [0.05, 0.07, 0.05], [0, 0.08, -0.03], r.tail).rotation.x = -0.7;
@@ -225,12 +229,12 @@ export function createPetMesh(): PetMesh {
     const gait = t * (9 + p.speed * 8);
     const swing = Math.sin(gait) * 0.7 * walk * (0.5 + p.speed * 0.5);
     const breathe = Math.sin(t * (sleep > 0.5 ? 1.6 : 2.3));
-    const hop = Math.abs(Math.sin(t * 9)) * 0.14 * happy;
+    const hop = Math.abs(Math.sin(t * 9)) * 0.18 * happy;
     // body: bob while walking, pitch back to sit, sink and squash to sleep
     r.body.position.y = r.hipY - 0.1 * sit - 0.17 * sleep + Math.abs(Math.sin(gait)) * 0.025 * walk + hop + breathe * 0.006;
     r.body.rotation.x = -0.5 * sit;
     r.body.rotation.z = Math.sin(gait) * 0.04 * walk;
-    r.body.scale.set(1 + 0.12 * sleep + breathe * 0.012, 1 - 0.18 * sleep + breathe * 0.012, 1 + 0.05 * sleep);
+    r.body.scale.set(1 + 0.12 * sleep + breathe * 0.02, 1 - 0.18 * sleep + breathe * 0.028, 1 + 0.05 * sleep);
     // legs: FL/BR then FR/BL swing in pairs; sit folds the back legs forward; sleep tucks everything away
     const tuck = 1 - 0.75 * sleep;
     r.legs[0].rotation.x = swing + 0.5 * sit; // front legs counter the sitting pitch
@@ -244,8 +248,9 @@ export function createPetMesh(): PetMesh {
     r.head.rotation.y = 0.75 * sleep + Math.sin(t * 0.7) * 0.12 * stand * (1 - walk);
     r.head.rotation.z = Math.sin(t * 9) * 0.18 * happy + Math.sin(t * 0.45) * 0.07 * stand * (1 - walk);
     // eyes: closed asleep, a blink now and then
-    const blink = Math.sin(t * 0.9) > 0.985 ? 0.1 : 1;
-    r.eyes.scale.y = Math.max(0.08, (1 - sleep) * blink);
+    const bp = (t + 0.4) % 3.6;
+    const shut = bp < 0.16 ? Math.sin((bp / 0.16) * Math.PI) : 0;
+    r.eyes.scale.y = Math.max(0.08, (1 - sleep) * (1 - shut * 0.9));
     r.eyes.position.y = 0.09 - 0.02 * sleep;
     // tail: lazy sway, quick wag when happy, curled round the body asleep
     const wag = Math.sin(t * (happy > 0.3 ? 16 : 2.4)) * (0.25 + 0.55 * happy) + Math.sin(gait * 1.5) * 0.15 * walk;
@@ -254,7 +259,8 @@ export function createPetMesh(): PetMesh {
     // ears: little twitches; puppy ears bounce while walking
     r.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 1.7 + i * 2) * 0.05 + (curKind === 'puppy' ? -Math.abs(Math.sin(gait)) * 0.25 * walk : 0); });
     // the whole model: a touch of squash when hopping
-    r.model.scale.set(1, 1 + 0.04 * happy * Math.sin(t * 18), 1);
+    const bounce = Math.sin(t * 18) * happy;
+    r.model.scale.set(1 - bounce * 0.06, 1 + bounce * 0.12, 1 - bounce * 0.06);
   }
 
   return {
