@@ -91,11 +91,11 @@ export function countOverlay(besideTree = false) {
   el.style.cssText = 'position:absolute;left:50%;top:30%;z-index:8;pointer-events:none;font-weight:700;font-size:clamp(72px,16vw,180px);line-height:1;color:#fff;'
     + 'text-shadow:0 4px 0 #e56d9d,0 9px 0 #bf4a7c,0 0 34px rgba(255,214,140,.85);opacity:0;transform:translate(-50%,0) scale(.4);'
     + 'transition:opacity .18s ease,transform .32s cubic-bezier(.3,1.7,.5,1);';
-  // the tree-lighting keeps the numeral off the tree: beside it on wide screens, under it on tall ones
+  // the tree-lighting keeps the numeral off the tree: beside it on wide screens, and on tall ones just above the dialogue
   if (besideTree) {
     const wide = window.innerWidth > window.innerHeight;
-    el.style.left = wide ? '20%' : '50%';
-    el.style.top = wide ? '30%' : `calc(100% - ${window.innerWidth <= 560 ? 250 : 300}px)`;
+    el.style.left = wide ? '18%' : '50%';
+    el.style.top = wide ? (window.innerHeight <= 540 ? '22%' : '30%') : `calc(100% - ${window.innerWidth <= 560 ? 268 : 310}px)`;
   }
   document.getElementById('ui')?.append(el);
   let hide = 0;
@@ -121,30 +121,42 @@ export function countOverlay(besideTree = false) {
 // screen the UI leaves free, so `k` = 1 is as close as the camera can get and anything above is breathing room.
 interface TreeShot { az: number; pitch: number; k: number } // az / pitch in degrees; az from east towards south
 const SHOTS = {
-  open: { az: 34, pitch: 25, k: 1.22 },
-  build: { az: 31, pitch: 23, k: 1.1 },
-  count: { az: 29, pitch: 22, k: 1 },
-  blaze: { az: 36, pitch: 23, k: 1.18 },
-  end: { az: 38, pitch: 27, k: 1.1 },
+  open: { az: 34, pitch: 25, k: 1.24 },
+  build: { az: 31, pitch: 23, k: 1.12 },
+  count: { az: 29, pitch: 22, k: 1.06 },
+  blaze: { az: 36, pitch: 23, k: 1.2 },
+  end: { az: 38, pitch: 27, k: 1.12 },
 } satisfies Record<string, TreeShot>;
 /** Rings [height, radius] that wrap the tree: trunk foot, lowest tier, and the topper at the top of the lighting "boing". */
-const HULL: [number, number][] = [[0, 0.2], [0.4, 1.02], [3.6, 0.25]];
-const HULL_POINTS = HULL.flatMap(([y, r]) => Array.from({ length: 12 }, (_, i) => new THREE.Vector3(Math.cos((i / 12) * Math.PI * 2) * r, y, Math.sin((i / 12) * Math.PI * 2) * r)));
+const HULL: [number, number][] = [[0, 0.22], [0.4, 1.12], [1.5, 0.92], [3.05, 0.28], [3.9, 0.3]];
+const HULL_N = 16;
+const HULL_POINTS = HULL.flatMap(([y, r]) => Array.from({ length: HULL_N }, (_, i) => new THREE.Vector3(Math.cos((i / HULL_N) * Math.PI * 2) * r, y, Math.sin((i / HULL_N) * Math.PI * 2) * r)));
+
+const rectOf = (sel: string) => document.querySelector<HTMLElement>(sel)?.getBoundingClientRect() ?? null;
+const titleVisible = (card: HTMLElement | null) => !!card && (card.classList.contains('on') || Number(getComputedStyle(card).opacity) > 0.04);
 
 /** Screen pixels the tree may use. Measured from the overlay itself, so safe-area insets are included. */
-function freeArea(title: boolean) {
+function freeArea() {
   const w = window.innerWidth, h = window.innerHeight;
-  const el = (sel: string) => document.querySelector<HTMLElement>(`.cs ${sel}`);
-  const barTop = el('.cs-bar.top')?.offsetHeight ?? 0, barBottom = el('.cs-bar.bottom')?.offsetHeight ?? 0;
-  const skip = el('.cs-skip'), card = el('.cs-title');
+  const barTop = rectOf('.cs .cs-bar.top'), barBottom = rectOf('.cs .cs-bar.bottom');
+  const skip = rectOf('.cs .cs-skip'), cardEl = document.querySelector<HTMLElement>('.cs .cs-title');
+  const card = cardEl?.getBoundingClientRect() ?? null;
+  const dlg = document.querySelector<HTMLElement>('.cs .cs-dlg'), name = rectOf('.cs .cs-name');
+  const short = h <= 540, tall = w < h;
+  const pad = short ? 14 : 10;
+  const titlePad = tall ? 28 : short ? 16 : 14;
   // room kept for the dialogue bubble (and its name tag) whether or not one is up, so the picture doesn't bob
-  const bubble = w <= 560 ? 190 : h <= 540 ? 132 : 160;
+  const barBotH = barBottom ? h - barBottom.top : 0;
+  let bubble = w <= 560 ? 208 : short ? 168 : 172;
+  if (dlg?.classList.contains('on') && name) bubble = Math.max(bubble, h - Math.min(dlg.getBoundingClientRect().top, name.top) + pad);
+  else bubble = Math.max(bubble, barBotH + (w <= 560 ? 148 : short ? 138 : 132));
   // on tall screens the tree is wide enough to reach the Skip pill, so it starts below it
-  let top = w < h && skip ? skip.offsetTop + skip.offsetHeight : barTop;
-  if (title && card) top = Math.max(top, card.offsetTop + card.offsetHeight);
+  let top = tall && skip ? skip.bottom : (barTop?.bottom ?? 0);
+  const title = titleVisible(cardEl);
+  if (title && card) top = Math.max(top, card.bottom);
   // the title card is gone before anyone speaks, so it can borrow the bubble's room
-  const bottom = h - barBottom - (title ? 0 : bubble);
-  return { left: 8, right: w - 8, top: top + 8, bottom: bottom - 4 };
+  const bottom = h - (title ? barBotH : bubble);
+  return { left: pad, right: w - pad, top: top + (title ? titlePad : pad), bottom: bottom - pad };
 }
 
 function treeCamera() {
@@ -164,17 +176,19 @@ function treeCamera() {
     shoot(c: RunnerCtx, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, f: FrameInput) {
       const w = window.innerWidth, h = window.innerHeight;
       // the title card's room is handed back gently once it has faded
-      const want = freeArea(c.tt < 5.4);
+      const want = freeArea();
       if (!area) area = want;
+      const box = area;
       const ease = 1 - Math.pow(0.04, f.dt);
-      for (const key of ['left', 'right', 'top', 'bottom'] as const) area[key] += (want[key] - area[key]) * ease;
+      for (const key of ['left', 'right', 'top', 'bottom'] as const) box[key] += (want[key] - box[key]) * ease;
 
       const s = now(c.tt), az = THREE.MathUtils.degToRad(s.az), pitch = THREE.MathUtils.degToRad(s.pitch);
       fwd.set(-Math.cos(az) * Math.cos(pitch), -Math.sin(pitch), -Math.sin(az) * Math.cos(pitch));
       right.set(Math.sin(az), 0, -Math.cos(az));
       up.crossVectors(right, fwd);
-      mid.set(TREE.x, heightAtUnits(TREE.x, TREE.z) + 1.75, TREE.z);
-      HULL_POINTS.forEach((p, i) => { v.copy(p).setY(p.y - 1.75); local[i].set(v.dot(right), v.dot(up), v.dot(fwd)); });
+      const gy = heightAtUnits(TREE.x, TREE.z);
+      mid.set(TREE.x, gy + 1.85, TREE.z);
+      HULL_POINTS.forEach((p, i) => { v.copy(p).setY(p.y - 1.85); local[i].set(v.dot(right), v.dot(up), v.dot(fwd)); });
 
       // the tree's extent on screen (in pixels from the centre, y up) with the camera `d` away
       const px = h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
@@ -186,19 +200,37 @@ function treeCamera() {
           x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
         }
       };
-      const fw = Math.max(40, area.right - area.left), fh = Math.max(40, area.bottom - area.top);
+      const fw = Math.max(40, box.right - box.left), fh = Math.max(40, box.bottom - box.top);
       let near = 3, far = 80;
       for (let i = 0; i < 18; i++) {
         const d = (near + far) / 2;
         measure(d);
         if (x1 - x0 > fw || y1 - y0 > fh) near = d; else far = d;
       }
-      const d = far * s.k;
-      camera.position.copy(mid).addScaledVector(fwd, -d);
-      camera.lookAt(mid);
-      // slide the picture so the tree sits in the middle of the free area
-      measure(d);
-      camera.setViewOffset(w, h, w / 2 + (x0 + x1) / 2 - (area.left + area.right) / 2, h / 2 - (y0 + y1) / 2 - (area.top + area.bottom) / 2, w, h);
+      const short = h <= 540 || w <= 560;
+      let d = far * s.k * (short ? 1.06 : 1);
+      const place = (dist: number) => {
+        camera.position.copy(mid).addScaledVector(fwd, -dist);
+        camera.lookAt(mid);
+        measure(dist);
+        camera.setViewOffset(w, h, w / 2 + (x0 + x1) / 2 - (box.left + box.right) / 2, h / 2 - (y0 + y1) / 2 - (box.top + box.bottom) / 2, w, h);
+      };
+      place(d);
+      // correct the cheap fit against the real projection so the star and base stay inside the free area
+      camera.updateMatrixWorld(); camera.updateProjectionMatrix();
+      for (let n = 0; n < 4; n++) {
+        let sx0 = Infinity, sy0 = Infinity, sx1 = -Infinity, sy1 = -Infinity;
+        for (const p of HULL_POINTS) {
+          v.set(TREE.x + p.x, gy + p.y, TREE.z + p.z).project(camera);
+          const sx = (v.x + 1) * 0.5 * w, sy = (1 - v.y) * 0.5 * h;
+          sx0 = Math.min(sx0, sx); sx1 = Math.max(sx1, sx); sy0 = Math.min(sy0, sy); sy1 = Math.max(sy1, sy);
+        }
+        const overflow = Math.max(box.left - sx0, sx1 - box.right, box.top - sy0, sy1 - box.bottom, 0);
+        if (overflow < 1.5) break;
+        d *= 1 + Math.min(0.18, overflow / Math.max(fh, fw) + 0.03);
+        place(d);
+        camera.updateMatrixWorld(); camera.updateProjectionMatrix();
+      }
       focus.set(TREE.x, 0, TREE.z);
     },
   };
