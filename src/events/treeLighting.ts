@@ -15,6 +15,7 @@ import { eventProgress, isEventActive } from '../events';
 import { presentNpcs } from '../npc';
 import { sceneActive } from '../render/stage';
 import { heightAtUnits } from '../render/terrain';
+import type { FrameInput } from '../render/world3d';
 import { hasSeenCutscene } from '../save';
 import { isPanelOpen } from '../ui/dom';
 import { TS } from '../world';
@@ -84,12 +85,18 @@ function glowTexture(): THREE.CanvasTexture {
 }
 
 /** A big soft numeral that pops in over the scene for the countdown. */
-export function countOverlay() {
+export function countOverlay(besideTree = false) {
   const el = document.createElement('div');
   el.setAttribute('aria-hidden', 'true');
   el.style.cssText = 'position:absolute;left:50%;top:30%;z-index:8;pointer-events:none;font-weight:700;font-size:clamp(72px,16vw,180px);line-height:1;color:#fff;'
     + 'text-shadow:0 4px 0 #e56d9d,0 9px 0 #bf4a7c,0 0 34px rgba(255,214,140,.85);opacity:0;transform:translate(-50%,0) scale(.4);'
     + 'transition:opacity .18s ease,transform .32s cubic-bezier(.3,1.7,.5,1);';
+  // the tree-lighting keeps the numeral off the tree: beside it on wide screens, under it on tall ones
+  if (besideTree) {
+    const wide = window.innerWidth > window.innerHeight;
+    el.style.left = wide ? '20%' : '50%';
+    el.style.top = wide ? '30%' : `calc(100% - ${window.innerWidth <= 560 ? 250 : 300}px)`;
+  }
   document.getElementById('ui')?.append(el);
   let hide = 0;
   return {
@@ -105,6 +112,95 @@ export function countOverlay() {
       hide = window.setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translate(-50%,-14px) scale(1.15)'; }, tone ? 650 : 1100);
     },
     destroy() { window.clearTimeout(hide); el.remove(); },
+  };
+}
+
+// ---- camera ----
+// This scene frames itself (the runner's `shoot` hook) so the whole tree is on screen on every frame and any screen
+// shape. A shot is only a direction and a push-in amount; the distance comes from fitting the tree into the part of the
+// screen the UI leaves free, so `k` = 1 is as close as the camera can get and anything above is breathing room.
+interface TreeShot { az: number; pitch: number; k: number } // az / pitch in degrees; az from east towards south
+const SHOTS = {
+  open: { az: 34, pitch: 25, k: 1.22 },
+  build: { az: 31, pitch: 23, k: 1.1 },
+  count: { az: 29, pitch: 22, k: 1 },
+  blaze: { az: 36, pitch: 23, k: 1.18 },
+  end: { az: 38, pitch: 27, k: 1.1 },
+} satisfies Record<string, TreeShot>;
+/** Rings [height, radius] that wrap the tree: trunk foot, lowest tier, and the topper at the top of the lighting "boing". */
+const HULL: [number, number][] = [[0, 0.2], [0.4, 1.02], [3.6, 0.25]];
+const HULL_POINTS = HULL.flatMap(([y, r]) => Array.from({ length: 12 }, (_, i) => new THREE.Vector3(Math.cos((i / 12) * Math.PI * 2) * r, y, Math.sin((i / 12) * Math.PI * 2) * r)));
+
+/** Screen pixels the tree may use. Measured from the overlay itself, so safe-area insets are included. */
+function freeArea(title: boolean) {
+  const w = window.innerWidth, h = window.innerHeight;
+  const el = (sel: string) => document.querySelector<HTMLElement>(`.cs ${sel}`);
+  const barTop = el('.cs-bar.top')?.offsetHeight ?? 0, barBottom = el('.cs-bar.bottom')?.offsetHeight ?? 0;
+  const skip = el('.cs-skip'), card = el('.cs-title');
+  // room kept for the dialogue bubble (and its name tag) whether or not one is up, so the picture doesn't bob
+  const bubble = w <= 560 ? 190 : h <= 540 ? 132 : 160;
+  // on tall screens the tree is wide enough to reach the Skip pill, so it starts below it
+  let top = w < h && skip ? skip.offsetTop + skip.offsetHeight : barTop;
+  if (title && card) top = Math.max(top, card.offsetTop + card.offsetHeight);
+  // the title card is gone before anyone speaks, so it can borrow the bubble's room
+  const bottom = h - barBottom - (title ? 0 : bubble);
+  return { left: 8, right: w - 8, top: top + 8, bottom: bottom - 4 };
+}
+
+function treeCamera() {
+  let from: TreeShot = SHOTS.open, to: TreeShot = SHOTS.open, at = 0, dur = 1;
+  let area: ReturnType<typeof freeArea> | null = null;
+  const fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), mid = new THREE.Vector3(), v = new THREE.Vector3();
+  const local = HULL_POINTS.map(() => new THREE.Vector3());
+  const now = (tt: number): TreeShot => {
+    const x = clamp01((tt - at) / dur), e = x * x * x * (x * (x * 6 - 15) + 10); // smootherstep, like the runner's shots
+    return { az: from.az + (to.az - from.az) * e, pitch: from.pitch + (to.pitch - from.pitch) * e, k: from.k + (to.k - from.k) * e };
+  };
+  return {
+    /** A beat that eases to `shot` over `sec` seconds without holding up the script. */
+    shot(shot: TreeShot, sec: number): Beat {
+      return { type: 'call', fn: (c) => { from = now(c.tt); to = shot; at = c.tt; dur = sec; } };
+    },
+    shoot(c: RunnerCtx, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, f: FrameInput) {
+      const w = window.innerWidth, h = window.innerHeight;
+      // the title card's room is handed back gently once it has faded
+      const want = freeArea(c.tt < 5.4);
+      if (!area) area = want;
+      const ease = 1 - Math.pow(0.04, f.dt);
+      for (const key of ['left', 'right', 'top', 'bottom'] as const) area[key] += (want[key] - area[key]) * ease;
+
+      const s = now(c.tt), az = THREE.MathUtils.degToRad(s.az), pitch = THREE.MathUtils.degToRad(s.pitch);
+      fwd.set(-Math.cos(az) * Math.cos(pitch), -Math.sin(pitch), -Math.sin(az) * Math.cos(pitch));
+      right.set(Math.sin(az), 0, -Math.cos(az));
+      up.crossVectors(right, fwd);
+      mid.set(TREE.x, heightAtUnits(TREE.x, TREE.z) + 1.75, TREE.z);
+      HULL_POINTS.forEach((p, i) => { v.copy(p).setY(p.y - 1.75); local[i].set(v.dot(right), v.dot(up), v.dot(fwd)); });
+
+      // the tree's extent on screen (in pixels from the centre, y up) with the camera `d` away
+      const px = h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+      let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+      const measure = (d: number) => {
+        x0 = y0 = Infinity; x1 = y1 = -Infinity;
+        for (const p of local) {
+          const k = px / (d + p.z), x = p.x * k, y = p.y * k;
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        }
+      };
+      const fw = Math.max(40, area.right - area.left), fh = Math.max(40, area.bottom - area.top);
+      let near = 3, far = 80;
+      for (let i = 0; i < 18; i++) {
+        const d = (near + far) / 2;
+        measure(d);
+        if (x1 - x0 > fw || y1 - y0 > fh) near = d; else far = d;
+      }
+      const d = far * s.k;
+      camera.position.copy(mid).addScaledVector(fwd, -d);
+      camera.lookAt(mid);
+      // slide the picture so the tree sits in the middle of the free area
+      measure(d);
+      camera.setViewOffset(w, h, w / 2 + (x0 + x1) / 2 - (area.left + area.right) / 2, h / 2 - (y0 + y1) / 2 - (area.top + area.bottom) / 2, w, h);
+      focus.set(TREE.x, 0, TREE.z);
+    },
   };
 }
 
@@ -137,6 +233,7 @@ export function startTreeLighting(onDone?: () => void, preview = false) {
   root.add(flash, ground);
   let count: ReturnType<typeof countOverlay> | null = null;
   let blazeAt = -1, countAt = -1, lastN = -1;
+  const cam = treeCamera();
   // the world's tree (looked up lazily: the world may rebuild it, e.g. when the preview's stand-in picks land)
   let tree: THREE.Object3D | null = null;
   const inScene = (o: THREE.Object3D, sc: THREE.Object3D) => { let p: THREE.Object3D | null = o; while (p && p !== sc) p = p.parent; return p === sc; };
@@ -176,8 +273,7 @@ export function startTreeLighting(onDone?: () => void, preview = false) {
 
   // ---- the script ----
   const beats: Beat[] = [
-    { type: 'call', fn: () => { count = countOverlay(); } },
-    { type: 'shot', look: [TREE.x + 0.8, 1.3, TREE.z + 0.4], pos: [TREE.x + 7.8, 4.6, TREE.z + 7.2], dur: 7, wait: false },
+    { type: 'call', fn: () => { count = countOverlay(true); } },
     // everyone wanders over, a few at a time
     ...[...spots.entries()].flatMap(([id, s], i): Beat[] => [
       { type: 'walk', who: id, to: s.to, speed: 2.1 + (i % 3) * 0.2, wait: false },
@@ -190,16 +286,16 @@ export function startTreeLighting(onDone?: () => void, preview = false) {
     ...say(['mimsy', 'nimbus'], 'There you are! Come stand with us. Look how pretty the tree is, all dressed up.'),
     ...say(['zuzu', 'oolie'], 'But it is all quiet and dark. Can we turn the lights on? Please, please, pleeease?', (c) => c.hop(1.2)),
     // the camera creeps in through the build-up and the count
-    { type: 'shot', look: [TREE.x, 1.55, TREE.z], pos: [TREE.x + 4.8, 3.0, TREE.z + 5.1], dur: 3.2, wait: false },
+    cam.shot(SHOTS.build, 3.2),
     ...say(['bramble', 'brioche'], 'Then we count together, nice and loud. Everybody ready? Deep breath...'),
-    { type: 'shot', look: [TREE.x, 1.7, TREE.z], pos: [TREE.x + 3.4, 2.4, TREE.z + 3.7], dur: 4.2, wait: false },
+    cam.shot(SHOTS.count, 4.2),
     { type: 'wait', sec: 0.7 },
     // 3, 2, 1
     ...tick(3), ...tick(2), ...tick(1),
     // the blaze: the camera springs back and tilts up to take in the whole tree
     { type: 'call', fn: (c) => { blazeAt = c.tt; count?.show('✨', null); c.fx('twinkle', TREE, TREE.height); c.fx('confetti', TREE, 0.5); c.hop(2.6); } },
     { type: 'sfx', name: 'unlock' },
-    { type: 'shot', look: [TREE.x, 1.9, TREE.z], pos: [TREE.x + 6.2, 3.1, TREE.z + 6.5], dur: 2.6, wait: false },
+    cam.shot(SHOTS.blaze, 2.6),
     ...sparkles(),
     { type: 'sfx', name: 'pickup' },
     { type: 'fx', fx: 'welcome', at: 'all' },
@@ -208,7 +304,7 @@ export function startTreeLighting(onDone?: () => void, preview = false) {
     { type: 'wait', sec: 0.8 },
     ...say(['oolie', 'zuzu'], 'It is glowing! The whole tree is glowing, right up to the tippy top!', (c) => c.fx('twinkle', TREE, TREE.height + 0.2)),
     ...say(['brioche', 'tuppi', 'marlo'], 'Every little light is shining just for us. It feels like the whole square is smiling.', (c) => c.fx('twinkle', 'player', 1.1)),
-    { type: 'shot', look: [TREE.x, 1.8, TREE.z], pos: [TREE.x + 5.6, 4.0, TREE.z + 6.0], dur: 5, wait: false },
+    cam.shot(SHOTS.end, 5),
     ...say(['mimsy', 'nimbus'], 'Thank you for making it so lovely. Happy Twinkle Season, everyone!', (c) => { c.hop(2.8); c.fx('welcome', 'all'); }),
     { type: 'sfx', name: 'welcome' },
     { type: 'call', fn: (c) => { c.fx('twinkle', TREE, TREE.height); c.fx('confetti', TREE, 1.6); } },
@@ -220,6 +316,7 @@ export function startTreeLighting(onDone?: () => void, preview = false) {
     title: { name: 'Tree Lighting', sub: 'Twinkle Season in Sugarlily Square' },
     player: { x: playerFrom.x, z: playerFrom.z, facing: 'left' },
     hour: hourAt,
+    shoot: cam.shoot,
     setup(c) {
       c.world.scene.add(root);
       setTwinkleTreeGlow(0); // the tree waits, unlit
