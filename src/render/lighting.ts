@@ -43,6 +43,13 @@ export const LOOKS = {
  * tints the fill light instead of adding lamps, so nothing recompiles and it costs a phone nothing.
  */
 export const skyGlow = { color: new THREE.Color('#ffffff'), k: 0 };
+/** A scene can deepen the night sky into jewel tones so fireworks and lanterns read crisply (k: 0 = the normal sky). */
+export const skyDeep = { k: 0, zenith: new THREE.Color(), horizon: new THREE.Color(), cloud: new THREE.Color() };
+const DEEP = { midnight: ['#15113f', '#5b3f8c', '#43357c'], dawn: ['#4a4596', '#ffa58e', '#e89ab4'] } as const;
+export function setSkyDeep(k: number, mood: keyof typeof DEEP = 'midnight') {
+  skyDeep.k = k;
+  if (k > 0) { const [z, h, c] = DEEP[mood]; skyDeep.zenith.set(z); skyDeep.horizon.set(h); skyDeep.cloud.set(c); }
+}
 
 const SHADOW_HALF = 23;    // half-size of the shadow frustum, tile units
 const SHADOW_MAP = shadowMapSize(graphicsQuality()); // 1024 on phone-class devices, 2048 on desktop
@@ -199,6 +206,12 @@ export function createLightRig(scene: THREE.Scene): LightRig {
       waterLight.uSunDir.value.copy(dir);
       waterLight.uNight.value = skyNight;
 
+      if (skyDeep.k > 0.002) {
+        const dim = 1 - 0.5 * skyDeep.k * (1 - clockNight); // a rocket sent up by day dims the light with the sky
+        sun.intensity *= dim; hemi.intensity *= dim;
+        (scene.background as THREE.Color).lerp(skyDeep.horizon, skyDeep.k);
+        if (fog) fog.color.lerp(skyDeep.horizon, skyDeep.k * 0.85);
+      }
       if (skyGlow.k > 0.002) {
         const g = Math.min(1, skyGlow.k);
         hemi.color.lerp(skyGlow.color, 0.62 * g); hemi.groundColor.lerp(skyGlow.color, 0.3 * g);

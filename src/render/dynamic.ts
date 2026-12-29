@@ -339,6 +339,32 @@ export function createDecor(id: string): THREE.Group {
       g.add(cyl(0.12, 0.02, 0.14, '#ffe08a', 0, 0.4, 0, 12)); g.add(ball(0.04, '#fff6c8', 0, 0.32, 0, 8));
       g.add(ball(0.1, mat('#ffe27a', '#ffd95e', 'lamp'), 0, 0.58, 0, 5));
       break;
+    case 'd_ny_lantern': {
+      const b = new Batch();
+      b.add(G.cyl(0.13, 0.16, 0.05, 14), '#5f4aa6', { y: 0.03 }).add(G.cyl(0.025, 0.03, 0.2, 8), '#5f4aa6', { y: 0.14 });
+      for (const y of [0.25, 0.63]) b.add(G.cyl(0.13, 0.13, 0.035, 14), '#f2b94e', { y });
+      g.add(b.build());
+      g.add(new THREE.Mesh(G.lathe([[0.001, 0], [0.12, 0], [0.19, 0.12], [0.2, 0.22], [0.14, 0.36], [0.001, 0.36]], 18), mat('#ff9f7a', '#ffb066')).translateY(0.26));
+      g.add(ball(0.045, mat('#ffe27a', '#ffd95e', 'lamp'), 0, 0.7, 0, 8));
+      break;
+    }
+    case 'd_ny_rockets': {
+      const b = new Batch();
+      b.add(G.rbox(0.6, 0.24, 0.34, 0.06), '#5f4aa6', { y: 0.13 }).add(G.rbox(0.64, 0.05, 0.38, 0.02), '#f2b94e', { y: 0.25 }).add(G.ball(0.05, 8), '#fff0b8', { y: 0.13, z: 0.17, s: [1, 1, 0.4] });
+      ['#ff7fae', '#fff4ea', '#ffc95c'].forEach((c, i) => { const x = (i - 1) * 0.18, h = i === 1 ? 0.36 : 0.28; b.add(G.cyl(0.058, 0.058, h, 12), c, { x, y: 0.26 + h / 2 }).add(G.cone(0.08, 0.12, 12), '#7d63c9', { x, y: 0.32 + h }).add(G.torus(0.06, 0.012, 12), '#f2b94e', { x, y: 0.36, rx: Math.PI / 2 }); });
+      g.add(b.build());
+      break;
+    }
+    case 'd_ny_clock': {
+      const b = new Batch();
+      b.add(G.rbox(0.38, 0.16, 0.26, 0.05), '#5f4aa6', { y: 0.1 }).add(G.rbox(0.44, 0.05, 0.3, 0.02), '#f2b94e', { y: 0.03 });
+      b.add(G.cyl(0.23, 0.23, 0.12, 28), '#f2b94e', { y: 0.4, rx: Math.PI / 2 }).add(G.cyl(0.185, 0.185, 0.03, 28), '#fff8f0', { y: 0.4, z: 0.055, rx: Math.PI / 2 });
+      for (let i = 0; i < 4; i++) b.add(G.ball(0.02, 6), '#e0658f', { x: Math.sin(i * Math.PI / 2) * 0.145, y: 0.4 + Math.cos(i * Math.PI / 2) * 0.145, z: 0.075 });
+      b.add(G.box(0.022, 0.14, 0.012), '#4a3a8c', { x: -0.007, y: 0.46, z: 0.08, rz: 0.1 }).add(G.box(0.03, 0.09, 0.012), '#4a3a8c', { x: -0.012, y: 0.435, z: 0.08, rz: 0.26 });
+      g.add(b.build());
+      g.add(ball(0.07, mat('#ffe27a', '#ffd95e', 'lamp'), 0, 0.7, 0, 5));
+      break;
+    }
     case 'd_wc_kettle': {
       g.add(cyl(0.22, 0.28, 0.4, '#ffb3c6', 0, 0.22, 0, 14)); g.add(cyl(0.12, 0.2, 0.08, '#ffffff', 0, 0.46, 0, 14)); g.add(ball(0.05, '#ff8fb6', 0, 0.54, 0, 8));
       g.add(cyl(0.03, 0.05, 0.2, '#e07a9a', 0.3, 0.3, 0, 6));

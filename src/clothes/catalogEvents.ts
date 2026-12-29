@@ -55,6 +55,9 @@ def('top', 'witchy', 'cn_bat_cape', 'Paper Bat Cape', 'tee', '#d8c8f8', '#ffb3cf
 const M = E('warmcup');
 def('top', 'winter', 'wc_cocoa_poncho', 'Warm Cup Poncho', 'sweater', '#ffd9c8', '#fff3e8', 0, 'A cuddly cocoa-cream poncho with a mug stitched on the front and a big cozy collar.', { tint: 'Warm Cup', deco: ['scarf', 'heart'], src: M });
 
-// Twinkle New Year (Dec 31, 2026 to Jan 1, 2027): one small keepsake, paid after the midnight countdown (events/newyear.ts)
+// Twinkle New Year (Dec 31, 2026 to Jan 1, 2027): keepsakes from the midnight square (events/newyear.ts)
 const N = E('newyear');
 def('hat', 'party', 'ny_midnight_star', 'Midnight Star Headband', 'headband', '#ffd2e3', '#ffe27a', 0, 'A blush headband with one little gold star that glows a bit at midnight. Sleepy wishes welcome.', { tint: 'Midnight', deco: ['sparkle'], src: N });
+def('dress', 'princess', 'ny_countdown_gown', 'Countdown Sparkle Gown', 'gown', '#8f7ad8', '#ffd98a', 0, 'Midnight violet from neck to hem, scattered with gold stars that seem to be counting down.', { tint: 'Midnight', pattern: 'stars', ink: '#ffe08a', deco: ['sparkle', 'bow'], src: N });
+def('bottom', 'party', 'ny_confetti_tutu', 'Confetti Pop Tutu', 'tutu', '#ffc3da', '#a98bff', 0, 'A rose tutu that looks like a party popper went off nearby. One did.', { tint: 'Confetti', deco: ['bow'], src: N });
+def('top', 'cozy', 'ny_sunrise_cardigan', 'First Sunrise Cardigan', 'cardigan', '#ffd0a8', '#ff9ec0', 0, 'Peach and rose, like the first morning of the year. Warm sleeves for early wakers.', { tint: 'Sunrise', deco: ['buttons', 'openfront', 'pocket'], src: N });

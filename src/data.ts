@@ -130,6 +130,12 @@ add({ id: 'd_pp_blanket', name: 'Petal Picnic Blanket', kind: 'decor', event: 'p
 add({ id: 'sd_shell', name: 'Glowday Shell', kind: 'collectible', sell: 12, event: 'shoredays', findWeight: 6, desc: 'A peach-and-gold shell that holds a little sunshine inside.' });
 add({ id: 'd_sd_lemonade', name: 'Sunsip Lemonade Cart', kind: 'decor', event: 'shoredays', desc: 'A striped cart with a jug of lemonade that stays cold forever.' });
 add({ id: 'd_cn_lantern', name: 'Sleepy Moon Lantern', kind: 'decor', event: 'costumenight', desc: 'A round pumpkin lantern with a sleepy smile and a lavender glow.' });
+// Twinkle New Year (events/newyear.ts): poured, drawn and earned in the square on Dec 31 and Jan 1 only
+add({ id: 'sparkle_cider', name: 'Midnight Sparkle Cider', kind: 'drink', buy: 14, sell: 24, event: 'newyear', desc: 'Golden apple fizz with a sugar star on the rim. The bubbles go up like tiny rockets.' });
+add({ id: 'fortune_star', name: 'Fortune Star Clip', kind: 'accessory', sell: 30, event: 'newyear', desc: 'A little gold star drawn from the charm tray. It came with a very good fortune.' });
+add({ id: 'd_ny_lantern', name: 'Wish Lantern Lamp', kind: 'decor', event: 'newyear', desc: 'A paper lantern that decided to stay. It is still holding on to your wish.' });
+add({ id: 'd_ny_rockets', name: 'Pocket Rocket Trio', kind: 'decor', event: 'newyear', desc: 'Three painted rockets in a starry box. Strictly for show. Mostly.' });
+add({ id: 'd_ny_clock', name: 'Tiny Midnight Clock', kind: 'decor', event: 'newyear', desc: 'The arch clock, shelf sized. It is always one minute to midnight.' });
 add({ id: 'd_wc_kettle', name: 'Warm Cup Kettle', kind: 'decor', event: 'warmcup', desc: 'A rosy kettle that hums while it keeps the cocoa warm.' });
 // recipes a best friend teaches at 10 hearts (see friendData.ts)
 add({ id: 'jam_croissant', name: 'Jammy Butter Croissant', kind: 'treat', sell: 66, desc: 'Brioche\'s own recipe: a flaky crescent with a heart of berry jam. Still steaming.' });

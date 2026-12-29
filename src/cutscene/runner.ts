@@ -382,6 +382,7 @@ export function playCutscene(scene: CutsceneScene): boolean {
     if (finished) return;
     finished = true;
     halt();
+    window.removeEventListener('cutscene-seek', onSeek);
     releaseKeys();
     ui.destroy();
     world.setDirector(null);
@@ -449,12 +450,16 @@ export function playCutscene(scene: CutsceneScene): boolean {
     window.setTimeout(() => overlay?.classList.remove('jump'), 400);
   }
 
-  let frames = 0, held = false;
+  let frames = 0, held = false, next = 0;
+  // a held preview can be stepped on from the console: dispatchEvent(new CustomEvent('cutscene-seek', { detail: 32 }))
+  const onSeek = (e: Event) => { next = Number((e as CustomEvent).detail) || 0; };
+  if (preview && previewHold) window.addEventListener('cutscene-seek', onSeek);
   const halt = runScene('cutscene', (t, realDt) => {
     const dt = held ? 0 : realDt;
     step(dt);
     // the first frame has built every actor by now, so a preview can jump
     if (preview && previewSeek > 0 && ++frames === 2) { jumpTo(previewSeek, t); held = previewHold; }
+    if (held && next > tt) { jumpTo(next, t); next = 0; }
     world.render(frameInput(t, dt));
     if ((endAt >= 0 && tt - endAt >= tm.endHold + tm.fadeOut) || (skipAt >= 0 && tt - skipAt >= tm.skipFade)) finishNow();
   });

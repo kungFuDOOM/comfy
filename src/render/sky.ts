@@ -2,7 +2,7 @@
 // One draw, no shadow, fog off so the horizon color stays the fog's job. Output stays <= 1 so
 // daytime pixels never cross the lamp bloom threshold.
 import * as THREE from 'three';
-import type { LightRig } from './lighting';
+import { skyDeep, type LightRig } from './lighting';
 import { graphicsQuality } from './quality';
 import { view } from '../weather';
 
@@ -18,7 +18,7 @@ void main() {
 const FRAG = /* glsl */ `
 varying vec3 vDir;
 uniform vec3 uZenith, uHorizon, uCloud, uSun, uSunDir;
-uniform float uTime, uNight, uCover, uDetail;
+uniform float uTime, uNight, uCover, uDetail, uDeep;
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 345.45));
   p += dot(p, p + 34.345);
@@ -52,10 +52,15 @@ void main() {
   uv += vec2(uTime * 0.015, uTime * 0.004);
   float n = vnoise(uv);
   float n2 = uDetail > 0.5 ? vnoise(uv * 2.1 + 4.2) : n;
+  if (atan(dir.x, dir.z) * 1.35 > 3.3) { // due north the angle wraps round: ease into the other end's clouds so no seam shows
+    vec2 w = vec2(uv.x - 8.4823, uv.y);
+    float k = smoothstep(3.3, 4.2412, atan(dir.x, dir.z) * 1.35), m = vnoise(w);
+    n = mix(n, m, k); n2 = mix(n2, uDetail > 0.5 ? vnoise(w * 2.1 + 4.2) : m, k);
+  }
   float blobs = smoothstep(0.34, 0.66, n * 0.65 + n2 * 0.35);
   float mask = smoothstep(-0.04, 0.16, dir.y);
   float cloud = blobs * mask * mix(0.7, 1.0, uCover);
-  vec3 cloudCol = mix(uCloud, vec3(1.0), 0.45);
+  vec3 cloudCol = mix(uCloud, vec3(1.0), 0.45 * (1.0 - uDeep));
   cloudCol = mix(cloudCol, cloudCol * vec3(0.78, 0.82, 0.95), uNight);
   sky = mix(sky, cloudCol, cloud * (0.78 + 0.16 * uCover) * (1.0 - uNight * 0.18));
   float star = step(0.9965, hash3(floor(dir * 170.0)));
@@ -81,6 +86,7 @@ export function createSky(): SkyDome {
     uNight: { value: 0 },
     uCover: { value: 0.38 },
     uDetail: { value: detail },
+    uDeep: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, uniforms, side: THREE.BackSide,
@@ -107,6 +113,7 @@ export function createSky(): SkyDome {
         horizon.lerp(tint.set('#eef5fb'), 0.18);
         cloud.lerp(tint.set('#f4f8fc'), 0.2);
       }
+      if (skyDeep.k > 0) { zenith.lerp(skyDeep.zenith, skyDeep.k); horizon.lerp(skyDeep.horizon, skyDeep.k); cloud.lerp(skyDeep.cloud, skyDeep.k); }
       uniforms.uZenith.value.copy(zenith);
       uniforms.uHorizon.value.copy(horizon);
       uniforms.uCloud.value.copy(cloud);
@@ -114,7 +121,7 @@ export function createSky(): SkyDome {
       uniforms.uSunDir.value.copy(rig.sky.sunDir);
       // clouds drift with uTime; hold them still when motion is reduced, the same way the breeze does
       if (!reduced) uniforms.uTime.value = t;
-      uniforms.uNight.value = rig.skyNight;
+      uniforms.uNight.value = rig.skyNight; uniforms.uDeep.value = skyDeep.k;
       const snowy = seasonId === 'snowfluff' ? 0.15 : 0;
       uniforms.uCover.value = Math.min(1, 0.36 + view.over * 0.55 + snowy);
     },

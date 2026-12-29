@@ -8,9 +8,9 @@ import { graphicsQuality } from './quality';
 import { skyGlow } from './lighting';
 
 const tier = graphicsQuality();
-const CAP = tier === 'high' ? 6400 : tier === 'medium' ? 3600 : 2200;
+const CAP = tier === 'high' ? 6400 : tier === 'medium' ? 4600 : 3400;
 /** Sparks per burst, relative to the desktop count. */
-const DENSITY = tier === 'high' ? 1 : tier === 'medium' ? 0.62 : 0.42;
+const DENSITY = tier === 'high' ? 1 : tier === 'medium' ? 0.72 : 0.56;
 export const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export type ShellKind = 'peony' | 'chrys' | 'ring' | 'star' | 'heart' | 'willow' | 'crackle' | 'cross' | 'text';
@@ -52,12 +52,12 @@ void main() {
   q.y -= aLife.w * (a - e) / k;
   vec4 mv = modelViewMatrix * vec4(q, 1.0);
   gl_Position = projectionMatrix * mv;
-  float fade = pow(1.0 - p, 1.25) * smoothstep(0.0, 0.03, age - lag * 0.5);
+  float fade = pow(1.0 - p, 0.85) * smoothstep(0.0, 0.03, age - lag * 0.5);
   float tw = 1.0;
   if (aLook.z > 1.5) tw = step(0.62, fract(sin(floor(uTime * 17.0 + aLook.w * 90.0) * 12.9898 + aLook.w * 78.233) * 43758.5453)) * 1.7;
   else if (aLook.z > 0.5) tw = 0.45 + 0.85 * pow(abs(sin(uTime * 8.0 + aLook.w * 40.0)), 3.0);
   float open = 0.75 + 0.6 * exp(-age * 7.0); // a bright pop as it opens
-  gl_PointSize = clamp(aLook.x * open * uScale / max(0.1, -mv.z), 1.0, 220.0);
+  gl_PointSize = clamp(aLook.x * open * uScale / max(0.1, -mv.z), 1.5, 220.0);
   vec3 c = mix(aColor, aColor2, smoothstep(0.35, 0.9, p));
   vC = vec4(c * uGain * open, fade * tw);
 }`;
@@ -65,11 +65,11 @@ const FRAG = /* glsl */ `
 varying vec4 vC;
 void main() {
   float d = length(gl_PointCoord - 0.5) * 2.0;
-  float core = smoothstep(0.42, 0.0, d), halo = pow(max(0.0, 1.0 - d), 2.6);
-  float a = (core + halo * 0.5) * vC.a;
+  float core = smoothstep(0.46, 0.06, d), halo = pow(max(0.0, 1.0 - d), 2.2);
+  float a = (core + halo * 0.7) * vC.a;
   if (a < 0.006) discard;
   // jewel tones: only the very heart of a spark goes pale, the rest keeps its colour
-  gl_FragColor = vec4(mix(vC.rgb, vC.rgb + vec3(0.55), core * core * 0.6) * a, 1.0);
+  gl_FragColor = vec4(mix(vC.rgb, vC.rgb + vec3(0.45), core * core * 0.35) * a, 1.0);
 }`;
 
 const FONT: Record<string, string[]> = {
@@ -91,7 +91,7 @@ function createFireworks() {
     .map(([name, a, n]) => { const at = new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, at); return at; });
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uScale: { value: 500 }, uGain: { value: tier === 'low' ? 1.15 : 1.5 } },
+    uniforms: { uTime: { value: 0 }, uScale: { value: 500 }, uGain: { value: tier === 'low' ? 1.5 : 1.75 } },
   });
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false; pts.renderOrder = 7; pts.visible = false;
@@ -139,7 +139,7 @@ function createFireworks() {
   };
 
   function open(s: Shell, t: number) {
-    const { x, y, z } = s.at, R = s.size, sz = 0.085 * Math.sqrt(R) + 0.035;
+    const { x, y, z } = s.at, R = s.size, sz = 0.29 * Math.sqrt(R) + 0.06;
     A.set(s.color); B.set(s.color2 ?? '#ffe2a0');
     const a = A.clone(), b = B.clone(), spin = Math.random() * 6.28;
     const fly = (d: { x: number; y: number; z: number }, r: number, o: Partial<Spark>, tail: number, gap: number, ca = a, cb = b) => {
@@ -197,7 +197,7 @@ function createFireworks() {
           const reps = tier === 'low' ? 1 : 2;
           for (let j = 0; j < reps; j++) {
             const tx = (ci * 6 + rx - (cols - 1) / 2) * cell + (reps > 1 ? (j - 0.5) * cell * 0.42 : 0), ty = (3 - ry) * cell;
-            put({ x, y, z, vx: tx * 4, vy: ty * 4, vz: 0, birth: t, life: 3.6, drag: 4, grav: 0.1, size: cell * 1.05, tw: 0 }, ci % 2 ? b : a, ci % 2 ? b : a);
+            put({ x, y, z, vx: tx * 4, vy: ty * 4, vz: 0, birth: t, life: 3.6, drag: 4, grav: 0.1, size: cell * 1.75, tw: 0 }, ci % 2 ? b : a, ci % 2 ? b : a);
           }
         })));
         break;
@@ -220,10 +220,10 @@ function createFireworks() {
         const vx = (s.at.x - f.x) / e, vy = (s.at.y - f.y) / e, vz = (s.at.z - f.z) / e;
         A.set('#ffd98a'); B.set(s.color);
         const a = A.clone(), b = B.clone(), tail = tier === 'high' ? 16 : 9;
-        tailed({ x: f.x, y: f.y, z: f.z, vx, vy, vz, birth: start, life: rise, drag, grav: 0, size: 0.24 }, a, b, tail, 0.022);
+        tailed({ x: f.x, y: f.y, z: f.z, vx, vy, vz, birth: start, life: rise, drag, grav: 0, size: 0.55 }, a, b, tail, 0.022);
         for (let i = 0, m = n(24); i < m; i++) { // embers shaken loose on the way up
           const at = (i / m) * rise * 0.9, q = (1 - Math.exp(-drag * at)) / drag;
-          put({ x: f.x + vx * q, y: f.y + vy * q, z: f.z + vz * q, vx: rnd(-0.5, 0.5), vy: rnd(-0.6, 0.2), vz: rnd(-0.3, 0.3), birth: start + at, life: rnd(0.4, 0.85), drag: 1.5, grav: 1.4, size: 0.1, tw: 1 }, a, a, 0.8);
+          put({ x: f.x + vx * q, y: f.y + vy * q, z: f.z + vz * q, vx: rnd(-0.5, 0.5), vy: rnd(-0.6, 0.2), vz: rnd(-0.3, 0.3), birth: start + at, life: rnd(0.4, 0.85), drag: 1.5, grav: 1.4, size: 0.24, tw: 1 }, a, a, 0.8);
         }
         t = start + rise;
       }
@@ -238,7 +238,7 @@ function createFireworks() {
       const m = n(Math.round(56 * sec)), vy = Math.sqrt(2 * 3.4 * h) * 1.18;
       for (let i = 0; i < m; i++) {
         const q = Math.random() * 6.28, sp = rnd(0, 0.34);
-        put({ x: at.x, y: at.y, z: at.z, vx: Math.cos(q) * sp, vy: vy * rnd(0.72, 1.02), vz: Math.sin(q) * sp, birth: now + delay + (i / m) * sec, life: rnd(0.9, 1.45), drag: 0.35, grav: 3.4, size: rnd(0.08, 0.15), tw: 1 }, i % 3 ? A : B, B);
+        put({ x: at.x, y: at.y, z: at.z, vx: Math.cos(q) * sp, vy: vy * rnd(0.72, 1.02), vz: Math.sin(q) * sp, birth: now + delay + (i / m) * sec, life: rnd(0.9, 1.45), drag: 0.35, grav: 3.4, size: rnd(0.16, 0.3), tw: 1 }, i % 3 ? A : B, B);
       }
       pts.visible = true;
     },

@@ -310,7 +310,8 @@ export function createWorld3D(canvas: HTMLCanvasElement): World3D {
       for (const o of sightHidden) o.visible = true;
       sightHidden = [];
       nature.clear(zones);
-      merchantWrap.visible = !zones;
+      merchantWrap.visible = !zones || !inZone(zones, 56, 42.5); // her pitch (merchant.ts)
+      particles.group.visible = !zones; // fireflies and drifting motes would float right past the lens
       if (!zones) return;
       for (const o of structures.children) if (o.visible && inZone(zones, o.position.x, o.position.z)) { o.visible = false; sightHidden.push(o); }
     },

@@ -290,6 +290,27 @@ export function drawDecor(ctx: CanvasRenderingContext2D, id: string, x: number, 
       circle(ctx, 0, -10, 1.5, '#fff6c8');
       star(ctx, 0, -24, 5, '#ffe27a');
       break;
+    case 'd_ny_lantern':
+      ellipse(ctx, 0, -1, 8, 2.4, 'rgba(120,70,100,0.18)');
+      ctx.fillStyle = '#5f4aa6'; ctx.fillRect(-1, -9, 2, 8); rr(ctx, -5, -3, 10, 2.6, 1); ctx.fill();
+      circle(ctx, 0, -18, 13, 'rgba(255,190,110,0.25)');
+      ctx.beginPath(); ctx.moveTo(-5, -9); ctx.quadraticCurveTo(-11, -18, -6, -27); ctx.lineTo(6, -27); ctx.quadraticCurveTo(11, -18, 5, -9); ctx.closePath(); ctx.fillStyle = '#ff9f7a'; ctx.fill();
+      ellipse(ctx, 0, -13, 5, 4, '#ffd98a'); ctx.fillStyle = '#f2b94e'; ctx.fillRect(-6, -28.4, 12, 2.2); ctx.fillRect(-5, -9.8, 10, 2);
+      star(ctx, 0, -20, 3, '#fff0b8');
+      break;
+    case 'd_ny_rockets':
+      ellipse(ctx, 0, -1, 11, 2.8, 'rgba(120,70,100,0.18)');
+      (['#ff7fae', '#fff4ea', '#ffc95c'] as const).forEach((c, i) => { const x = (i - 1) * 6.4, hh = i === 1 ? 17 : 13; ctx.fillStyle = c; rr(ctx, x - 2.4, -9 - hh, 4.8, hh, 1.4); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - 3.6, -9 - hh); ctx.lineTo(x, -15 - hh); ctx.lineTo(x + 3.6, -9 - hh); ctx.closePath(); ctx.fillStyle = '#7d63c9'; ctx.fill(); });
+      ctx.fillStyle = '#5f4aa6'; rr(ctx, -11, -11, 22, 10, 2.6); ctx.fill(); ctx.fillStyle = '#f2b94e'; ctx.fillRect(-11, -11, 22, 2);
+      star(ctx, 0, -5, 3, '#fff0b8');
+      break;
+    case 'd_ny_clock':
+      ellipse(ctx, 0, -1, 9, 2.6, 'rgba(120,70,100,0.18)');
+      ctx.fillStyle = '#5f4aa6'; rr(ctx, -7, -8, 14, 7, 2); ctx.fill(); ctx.fillStyle = '#f2b94e'; ctx.fillRect(-8, -3, 16, 2.2);
+      circle(ctx, 0, -15, 9, '#f2b94e'); circle(ctx, 0, -15, 7, '#fff8f0');
+      ctx.strokeStyle = '#4a3a8c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -20.4); ctx.lineTo(0, -15); ctx.lineTo(-0.6, -19); ctx.stroke(); circle(ctx, 0, -15, 1.1, '#e0658f');
+      star(ctx, 0, -27, 4.4, '#ffe27a');
+      break;
     case 'd_wc_kettle':
       ellipse(ctx, 0, -1, 12, 3, 'rgba(120,70,100,0.18)');
       ctx.beginPath(); ctx.moveTo(-9, -4); ctx.quadraticCurveTo(-12, -18, 0, -19); ctx.quadraticCurveTo(12, -18, 9, -4); ctx.closePath(); ctx.fillStyle = '#ffb3c6'; ctx.fill(); ctx.strokeStyle = '#e07a9a'; ctx.lineWidth = 1.2; ctx.stroke();
