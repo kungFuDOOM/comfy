@@ -5,6 +5,7 @@ import { hash } from '../art/draw';
 import type { Season } from '../time';
 import { isReservedTile, isSolidTile, MAP_H, MAP_W, T, terrainAt } from '../world';
 import { makeToon } from './materials';
+import { inZone, type SightZone } from './nature';
 import { windUniforms } from './wind';
 import { tileHeight } from './terrain';
 import { Batch, G } from './util';
@@ -110,8 +111,21 @@ export function createTufts() {
   const flower = CAP.flower ? build(flowerGeo(), flowerList) : null;
 
   const c = new THREE.Color();
+  const beds: { im: THREE.InstancedMesh; list: Spot[]; keep: Float32Array | null }[] = [];
+  if (tuft) beds.push({ im: tuft, list: tuftList, keep: null });
+  if (flower) beds.push({ im: flower, list: flowerList, keep: null });
   return {
     group,
+    /** Fold away whatever grows inside the rectangles (a close-up's foreground); null brings it back. */
+    clear(zones: readonly SightZone[] | null) {
+      for (const b of beds) {
+        if (!zones && !b.keep) continue;
+        const a = b.im.instanceMatrix.array as Float32Array;
+        if (b.keep) a.set(b.keep); else b.keep = a.slice();
+        if (zones) b.list.forEach((sp, i) => { if (inZone(zones, sp.x, sp.z)) b.im.setMatrixAt(i, m.makeScale(0, 0, 0)); }); else b.keep = null;
+        b.im.instanceMatrix.needsUpdate = true;
+      }
+    },
     setSeason(s: Season) {
       if (tuft) {
         tuftList.forEach((sp, i) => tuft.setColorAt(i, c.set(s.grass).multiplyScalar(0.8 + sp.r * 0.3).offsetHSL(0, 0.04, -0.02)));

@@ -38,6 +38,27 @@ export const LOOKS = {
   night: look('#b7c6ff', 0.56, '#9eb4ff', '#7e88c8', 0.86, '#243868', '#d0dcff', 0.36, '#b4b8d4', '#8e98c0', 14, 44, '#121a38', '#8a98c0'),
 };
 
+/**
+ * Coloured light thrown over the island by something big in the sky (fireworks.ts). `k` = 0 leaves the rig untouched. It
+ * tints the fill light instead of adding lamps, so nothing recompiles and it costs a phone nothing.
+ */
+export const skyGlow = { color: new THREE.Color('#ffffff'), k: 0 };
+/**
+ * A square hung with dozens of lights adds up to white snow. While `k` > 0 the street lamps, ground pools, moonlight and
+ * bloom step back so the small lights carry the night instead. Set every frame by whoever wants it (events/newyearWorld.ts);
+ * the rig uses it once and clears it, so it can never outlive the event.
+ */
+export const festive = { k: 0 };
+/** A scene can deepen the night sky into jewel tones so fireworks and lanterns read crisply (k: 0 = the normal sky). `back`: 0..1 backlight from a low sun ahead of the lens. */
+export const skyDeep = { k: 0, back: 0, zenith: new THREE.Color(), horizon: new THREE.Color(), cloud: new THREE.Color() };
+const DEEP = { midnight: ['#0d0a33', '#4c2f86', '#33276a'], dawn: ['#2f2f86', '#ff8a6e', '#c56aa4'], sunup: ['#5b78d6', '#ffae5e', '#ff9a8c'] } as const;
+const deepTo = new THREE.Color();
+/** `to` + `mix`: on the way from one mood to another. */
+export function setSkyDeep(k: number, mood: keyof typeof DEEP = 'midnight', to: keyof typeof DEEP = mood, mix = 0, back = 0) {
+  skyDeep.k = k; skyDeep.back = k > 0 ? back : 0;
+  if (k > 0) [skyDeep.zenith, skyDeep.horizon, skyDeep.cloud].forEach((c, i) => c.set(DEEP[mood][i]).lerp(deepTo.set(DEEP[to][i]), mix));
+}
+
 const SHADOW_HALF = 23;    // half-size of the shadow frustum, tile units
 const SHADOW_MAP = shadowMapSize(graphicsQuality()); // 1024 on phone-class devices, 2048 on desktop
 const SHADOW_DIST = 50;
@@ -67,6 +88,8 @@ export interface LightRig {
   skyNight: number;
   /** 0..1 morning + evening warmth, for the grade pass. */
   warm: number;
+  /** Bloom scale for the post stack (1 = normal). */
+  glow: number;
   sky: SkyColors;
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
@@ -113,13 +136,13 @@ export function createLightRig(scene: THREE.Scene): LightRig {
     cur.fogNear = a.fogNear + (b.fogNear - a.fogNear) * t; cur.fogSpan = a.fogSpan + (b.fogSpan - a.fogSpan) * t;
     cur.zenith.lerpColors(a.zenith, b.zenith, t); cur.cloud.lerpColors(a.cloud, b.cloud, t);
   };
-  const seasonTint = new THREE.Color();
+  const seasonTint = new THREE.Color(), goldRim = new THREE.Color('#ffc271');
   const dir = new THREE.Vector3(), moonDir = new THREE.Vector3(0.45, 0.95, 0.4).normalize();
   const right = new THREE.Vector3(), up = new THREE.Vector3(), c = new THREE.Vector3();
   const texel = (SHADOW_HALF * 2) / SHADOW_MAP;
 
   const rig: LightRig = {
-    sun, hemi, lamps, night: 0, skyNight: 0, warm: 0,
+    sun, hemi, lamps, night: 0, skyNight: 0, warm: 0, glow: 1,
     sky: { zenith: new THREE.Color(), horizon: new THREE.Color(), cloud: new THREE.Color(), sun: new THREE.Color(), sunDir: new THREE.Vector3() },
     update(hour, focus, camDist = 18, seasonId = '') {
       const clockNight = darkness(hour);
@@ -135,7 +158,9 @@ export function createLightRig(scene: THREE.Scene): LightRig {
       rig.warm = warm * (1 - skyNight);
       mixLook(LOOKS.day, LOOKS.morning, morn);
       mixLook(cur, LOOKS.evening, eve);
-      if (skyNight > 0) mixLook(cur, LOOKS.night, skyNight);
+      const fest = Math.min(1, festive.k) * clockNight; festive.k = 0;
+      const toNight = skyNight + (clockNight - skyNight) * fest; // a festive evening goes properly dark a little sooner
+      if (toNight > 0) mixLook(cur, LOOKS.night, toNight);
       if (seasonId === 'blossom') cur.zenith.lerp(seasonTint.set('#f6c4da'), 0.14);
       else if (seasonId === 'cocoa') {
         cur.key.lerp(seasonTint.set('#ffc4a0'), 0.12);
@@ -167,9 +192,10 @@ export function createLightRig(scene: THREE.Scene): LightRig {
       shadeUniforms.uAoTint.value.copy(cur.ao);
       shadeUniforms.uRainWet.value = 0;
       shadeUniforms.uSnowTint.value = 0;
-      applyNightToMaterials(clockNight, cur.unlit);
+      rig.glow = 1 - 0.55 * fest;
+      applyNightToMaterials(clockNight, cur.unlit, 1 - 0.62 * fest);
       const e = lampCurve(clockNight);
-      for (const l of lamps) { l.intensity = e * 13; l.visible = e > 0.01; }
+      for (const l of lamps) { l.intensity = e * 13 * (1 - 0.78 * fest); l.visible = e > 0.01; }
 
       // key direction: sun drifts left -> right through the day (always a little towards the camera so
       // fronts of things are lit), and hands over to a fixed moon at night
@@ -192,6 +218,32 @@ export function createLightRig(scene: THREE.Scene): LightRig {
       waterLight.uGroundColor.value.copy(cur.ground).multiplyScalar(cur.fillI / Math.PI);
       waterLight.uSunDir.value.copy(dir);
       waterLight.uNight.value = skyNight;
+
+      if (fest > 0) {
+        sun.intensity *= 1 - 0.4 * fest; hemi.intensity *= 1 - 0.56 * fest;
+        (scene.background as THREE.Color).multiplyScalar(1 - 0.3 * fest); rig.sky.horizon.multiplyScalar(1 - 0.3 * fest);
+        if (fog) fog.color.multiplyScalar(1 - 0.3 * fest);
+      }
+      if (skyDeep.k > 0.002) {
+        const dim = 1 - 0.5 * skyDeep.k * (1 - clockNight); // a rocket sent up by day dims the light with the sky
+        sun.intensity *= dim; hemi.intensity *= dim;
+        (scene.background as THREE.Color).lerp(skyDeep.horizon, skyDeep.k);
+        if (fog) fog.color.lerp(skyDeep.horizon, skyDeep.k * 0.85);
+        if (skyDeep.back > 0) { // facing the sunrise: less flat fill, a gold rim on everybody, and clear air
+          const b = skyDeep.back;
+          hemi.intensity *= 1 - 0.14 * b; hemi.color.lerp(goldRim, 0.22 * b); hemi.groundColor.lerp(goldRim, 0.3 * b);
+          shadeUniforms.uRimColor.value.lerp(goldRim, 0.8 * b); shadeUniforms.uRimStrength.value += 0.45 * b;
+          if (fog) { fog.near += 12 * b; fog.far += 45 * b; }
+        }
+      }
+      if (skyGlow.k > 0.002) {
+        const g = Math.min(1, skyGlow.k);
+        hemi.color.lerp(skyGlow.color, 0.62 * g); hemi.groundColor.lerp(skyGlow.color, 0.3 * g);
+        hemi.intensity += 0.85 * g;
+        shadeUniforms.uRimColor.value.lerp(skyGlow.color, 0.6 * g);
+        shadeUniforms.uRimStrength.value += 0.4 * g;
+        waterLight.uSkyColor.value.lerp(skyGlow.color, 0.55 * g);
+      }
     },
   };
   return rig;

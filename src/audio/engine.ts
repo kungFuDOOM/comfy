@@ -20,6 +20,7 @@ let musicBus: GainNode | null = null;
 let sfxBus: GainNode | null = null;
 let musicWarm: BiquadFilterNode | null = null;
 let warmth = 0;
+let duck = 1;
 let hiddenMute = false;
 const readyFns: ((g: AudioGraph) => void)[] = [];
 
@@ -105,12 +106,18 @@ export function setMusicWarmth(w: number) {
   musicWarm.frequency.setTargetAtTime(18000 * Math.pow(2800 / 18000, warmth), t, 2.5);
 }
 
+/** Lower the music under a big moment (1 = normal, 0 = silent). Always put it back to 1. Safe before audio exists. */
+export function setMusicDuck(k: number) {
+  duck = Math.max(0, Math.min(1, k));
+  if (musicBus) musicBus.gain.setTargetAtTime(Math.pow(getMusicVolume(), 1.6) * MUSIC_MAX * duck, musicBus.context.currentTime, 0.35);
+}
+
 function applyVolumes(instant = false) {
   if (!graph && !musicBus) return;
   const ctx = graph?.ctx ?? musicBus!.context;
   const t = ctx.currentTime;
   // perceptual-ish curve so the low end of the slider is useful
-  const mv = Math.pow(getMusicVolume(), 1.6) * MUSIC_MAX;
+  const mv = Math.pow(getMusicVolume(), 1.6) * MUSIC_MAX * duck;
   const sv = Math.pow(getSfxVolume(), 1.6) * SFX_MAX;
   for (const [node, v] of [[musicBus, mv], [sfxBus, sv]] as [GainNode | null, number][]) {
     if (!node) continue;

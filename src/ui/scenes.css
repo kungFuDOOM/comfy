@@ -151,6 +151,8 @@ body.input-touch .mm-hints { display: none; }
 .cs-bar { position: absolute; left: 0; right: 0; background: #6e3350; transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .cs-bar.top { top: 0; height: var(--cs-top); transform: translateY(-101%); border-bottom: 3px solid #ffb3cf; }
 .cs-bar.bottom { bottom: 0; height: var(--cs-bot); transform: translateY(101%); border-top: 3px solid #ffb3cf; }
+/* a preview that jumped to ?seek=: everything is already in place */
+.cs.jump, .cs.jump * { transition: none !important; }
 .cs.in .cs-bar { transform: none; }
 
 .cs-title { position: absolute; left: 0; right: 0; top: 17%; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; color: #fff; opacity: 0; transform: translateY(10px); transition: opacity 0.9s ease, transform 1.2s ease; pointer-events: none; padding: 0 max(16px, env(safe-area-inset-left), env(safe-area-inset-right)); }
@@ -187,6 +189,14 @@ body.input-touch .mm-hints { display: none; }
   .cs-title-sub { font-size: 12px; letter-spacing: 0.1em; text-wrap: balance; }
   .cs-title-rule::before, .cs-title-rule::after { width: clamp(28px, 12vw, 64px); }
 }
+/* New Year scenes: on wide screens the title card takes the left half and the arch the right one (cutscene/framing.ts) */
+@media (orientation: landscape) {
+  .cs-side .cs-title { left: max(3%, env(safe-area-inset-left)); right: 50%; top: calc(var(--cs-top) + 7%); }
+  .cs-side .cs-title-name { font-size: clamp(32px, 6.2vw, 88px); text-wrap: balance; }
+  .cs-side .cs-title-sub { font-size: clamp(12px, 1.5vw, 18px); letter-spacing: 0.1em; }
+}
+/* the New Year countdown numerals: placed, sized and posed by events/newYearCount.ts */
+.ny-count { position: absolute; z-index: 8; pointer-events: none; font-weight: 700; line-height: 1; color: #fff; opacity: 0; }
 /* help cards reorder themselves (styles.css); keep the closing row last */
 .panel-body > .row.end { order: 20; }
 

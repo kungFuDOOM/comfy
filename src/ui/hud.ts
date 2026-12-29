@@ -2,6 +2,7 @@
 import { coinIcon, itemIcon } from '../art/icons';
 import { drawLantern } from '../art/lantern';
 import { bus } from '../bus';
+import { previewSession } from '../cutscene/presets';
 import { ITEMS, CURRENCY } from '../data';
 import { selectSlot } from '../inventory';
 import { getClock } from '../time';
@@ -64,6 +65,7 @@ export function buildHud(actions: { mail(): void; skills(): void; journal(tab: s
   hintEl = h('div', 'hint');
   rainbowEl = h('div', 'rainbow'); rainbowEl.setAttribute('aria-hidden', 'true');
   ui.append(rainbowEl, top, quick, hotbarEl, hintEl);
+  if (previewSession) ui.append(h('div', 'preview-note', 'Preview: progress isn\'t saved'));
   buildEventBanner(() => actions.journal('events'));
   bus.on('change', refreshHud);
   refreshHud();

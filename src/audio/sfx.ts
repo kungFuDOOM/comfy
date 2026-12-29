@@ -3,7 +3,13 @@
 import { getGraph, type AudioGraph } from './engine';
 import { midiHz } from './voices';
 
+let muted = false;
+/** Hush every new effect (the cutscene runner does while a preview jumps ahead, or a whole scene would sound at once). */
+export const muteSfx = (on: boolean) => { muted = on; };
+export const sfxMuted = () => muted;
+
 function live(): AudioGraph | null {
+  if (muted) return null;
   const g = getGraph();
   return g && g.ctx.state === 'running' ? g : null;
 }

@@ -695,7 +695,12 @@ function buildAccessories(): Record<string, THREE.Object3D> {
   const petal = new Batch();
   for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; petal.add(G.ball(0.042, 8), i % 2 ? '#e6cbff' : '#d8b8ff', { x: Math.cos(a) * 0.05, y: Math.sin(a) * 0.05, rz: a, s: [1.25, 0.75, 0.4] }); }
   petal.add(G.ball(0.03, 8), PALETTE.gold, { z: 0.01 });
+  // fortune star clip: a chubby gold star with a rosy heart
+  const fortune = new Batch();
+  for (let i = 0; i < 5; i++) { const a = Math.PI / 2 + (i / 5) * Math.PI * 2; fortune.add(G.cone(0.032, 0.075, 6), '#ffc95c', { x: Math.cos(a) * 0.045, y: Math.sin(a) * 0.045, dir: [Math.cos(a), Math.sin(a), 0], s: [1, 1, 0.55] }); }
+  fortune.add(G.ball(0.045, 10), '#ffc95c', { s: [1, 1, 0.55] }).add(G.ball(0.02, 8), '#ff8fb6', { z: 0.026 });
   return {
+    fortune_star: pin(fortune.build(vertexToon(PALETTE.gold)), -40, 34, 0.25),
     bow_pin: pin(bowClip, 30, 40, -0.3),
     shell_charm: pin(shell.build(), -52, 14, 0.2),
     petal_pin: pin(petal.build(vertexToon(PALETTE.gold)), 44, 24, 0.4),

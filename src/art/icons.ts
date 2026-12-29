@@ -297,6 +297,20 @@ export function drawItem(ctx: CanvasRenderingContext2D, id: string) {
       ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.1; for (const x of [11, 17]) { ctx.beginPath(); ctx.moveTo(x, 5); ctx.quadraticCurveTo(x + 2, 3, x, 1); ctx.stroke(); }
       break;
     }
+    case 'sparkle_cider': {
+      ellipse(ctx, 16, 28.4, 7, 1.8, 'rgba(120,70,100,0.16)');
+      ctx.fillStyle = '#ffe3ec'; ctx.fillRect(15.1, 19, 1.8, 7.6); ellipse(ctx, 16, 27, 5.4, 1.7, '#ffe3ec');
+      ctx.beginPath(); ctx.moveTo(8.6, 6); ctx.lineTo(23.4, 6); ctx.quadraticCurveTo(23, 19.6, 16, 19.8); ctx.quadraticCurveTo(9, 19.6, 8.6, 6); ctx.closePath(); ctx.fillStyle = '#fff6fb'; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(9.4, 9.4); ctx.lineTo(22.6, 9.4); ctx.quadraticCurveTo(21.8, 18.6, 16, 18.8); ctx.quadraticCurveTo(10.2, 18.6, 9.4, 9.4); ctx.closePath(); ctx.fillStyle = '#ffc95c'; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(8.6, 6); ctx.lineTo(23.4, 6); ctx.quadraticCurveTo(23, 19.6, 16, 19.8); ctx.quadraticCurveTo(9, 19.6, 8.6, 6); ctx.closePath(); ctx.strokeStyle = '#a98bff'; ctx.lineWidth = 1.5; ctx.stroke();
+      circle(ctx, 13.4, 14.6, 1.1, '#fff6d8'); circle(ctx, 17.2, 12.2, 0.9, '#fff6d8'); circle(ctx, 18.6, 15.8, 1, '#fff6d8'); circle(ctx, 15.4, 3.6, 0.9, '#ffd98a'); circle(ctx, 18.4, 2.4, 0.7, '#ffd98a');
+      star(ctx, 23.2, 5.6, 3.4, '#ff8fb6');
+      break;
+    }
+    case 'fortune_star':
+      ctx.strokeStyle = '#a98bff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(8, 25); ctx.lineTo(24, 25); ctx.stroke();
+      star(ctx, 16, 15.4, 10, '#ffc95c'); star(ctx, 16, 15.4, 5.4, '#fff0b8'); circle(ctx, 9, 8, 1.3, '#ff9ec0'); circle(ctx, 24, 9.4, 1.1, '#a98bff');
+      break;
     case 'candy_charm':
       ctx.strokeStyle = '#ffb3cf'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(16, 6, 3, 0, 7); ctx.stroke();
       ctx.lineWidth = 5; ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(16, 26); ctx.lineTo(16, 13); ctx.quadraticCurveTo(16, 8.4, 20.4, 8.4); ctx.quadraticCurveTo(24, 8.4, 24, 12); ctx.stroke();
