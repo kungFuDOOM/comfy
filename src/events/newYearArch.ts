@@ -25,18 +25,40 @@ export const archShow = {
   ring: 0,
   /** Paper confetti in the air 0..1 (null = the festival's gentle amount). */
   confetti: null as number | null,
+  /** The bell hangs right over a friend on the speaking mark, so close-ups take it down. */
+  bell: true,
   /** Seconds, for swinging and twinkling in step with a scene (null = the world clock). */
   clock: null as number | null,
 };
-export const resetArchShow = () => Object.assign(archShow, { lit: null, toMidnight: null, blaze: 0, ring: 0, confetti: null, clock: null });
+export const resetArchShow = () => Object.assign(archShow, { lit: null, toMidnight: null, blaze: 0, ring: 0, confetti: null, clock: null, bell: true });
 
 const tier = graphicsQuality();
 /** Brightest a bulb gets at night: over the bloom threshold where there is bloom, plain and saturated where there is not. */
 export const BULB_HDR = tier === 'low' ? 1.25 : 2.5;
 export const GOLD = '#ffc95c', ROSE = '#ff7fae', PEARL = '#fff1e2', VIOLET = '#a98bff';
 
+/**
+ * A window in everything strung overhead, so no cable or bulb ever crosses the player: screen centre (x, y) and radius in
+ * pixels, and her depth (only what hangs nearer to the lens opens up). Radius 0 = closed. newyearWorld.ts moves it.
+ */
+export const overhead = { value: new THREE.Vector4(0, 0, 0, 0) };
+function opensUp<M extends THREE.Material>(m: M): M {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uOverhead = overhead;
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform vec4 uOverhead;
+void main() {
+  if (uOverhead.z > 0.0 && gl_FragCoord.z < uOverhead.w) {
+    float grain = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+    if (length(gl_FragCoord.xy - uOverhead.xy) < uOverhead.z * (0.82 + 0.18 * grain)) discard;
+  }`);
+  };
+  return m;
+}
 /** Lights that ignore the lamp curve, so a scene can bring them up one by one. */
-export const bulbMaterial = () => markOwned(new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }));
+export const bulbMaterial = () => opensUp(markOwned(new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false })));
+/** Cables and pennants: plain vertex colours, dimmed by hand at night. */
+export const cableMaterial = () => opensUp(markOwned(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+export const cableTone = (m: THREE.MeshBasicMaterial, night: number) => m.color.setScalar(0.95 - 0.5 * night);
 const nightRef = mat('#ffffff', '#ffffff', 'lamp');
 /** 0 by day .. 1 at night, as the street lamps see it. */
 export const lampNight = () => Math.min(1, nightRef.emissiveIntensity / LAMP_HDR);
@@ -173,7 +195,7 @@ export function createArch() {
   g.add(bell);
 
   // lights: two rows along the band, collars on the pillars, and the swags out to the posts
-  const bulbs: Bulb[] = [], wire = new Batch();
+  const bulbs: Bulb[] = [], wire = new Batch(), cable = new Batch(), cableMat = cableMaterial();
   const M = 27;
   for (let i = 0; i <= M; i++) {
     const a = (i / M) * Math.PI, up = Math.sin(a);
@@ -185,8 +207,8 @@ export function createArch() {
   const mixed = [GOLD, ROSE, PEARL, VIOLET];
   for (const s of [-1, 1]) {
     const end = new THREE.Vector3(s * 7, 2.62, 0);
-    swag(wire, bulbs, new THREE.Vector3(s * (R + 0.1), S + 0.35, 0), end, 0.42, 15, mixed, (t) => 0.1 + t * 0.4);
-    swag(wire, bulbs, new THREE.Vector3(s * 1.5, S + 1.5, -0.1), end.clone().setY(2.86), 0.5, 17, [PEARL, VIOLET, GOLD], (t) => 0.3 + t * 0.4, 0.06);
+    swag(cable, bulbs, new THREE.Vector3(s * (R + 0.1), S + 0.35, 0), end, 0.42, 15, mixed, (t) => 0.1 + t * 0.4);
+    swag(cable, bulbs, new THREE.Vector3(s * 1.5, S + 1.5, -0.1), end.clone().setY(2.86), 0.5, 17, [PEARL, VIOLET, GOLD], (t) => 0.3 + t * 0.4, 0.06);
   }
   // lantern posts
   const lampGlow: Bulb[] = [];
@@ -196,7 +218,7 @@ export function createArch() {
     wire.add(G.cyl(0.02, 0.02, 0.5, 6), GD, { x: x - s * 0.24, y: 2.4, rz: Math.PI / 2 }).add(G.cyl(0.16, 0.12, 0.07, 12), GD, { x: x - s * 0.46, y: 2.28 }).add(G.cyl(0.11, 0.15, 0.06, 12), GD, { x: x - s * 0.46, y: 1.84 });
     lampGlow.push({ x: x - s * 0.46, y: 2.06, z: 0, r: 0.19, color: s < 0 ? '#ffb45e' : '#ff94b8', order: 0.05 });
   }
-  g.add(wire.build(undefined, false));
+  g.add(wire.build(undefined, false), cable.build(cableMat, false));
   const lights = bulbString([...bulbs, ...lampGlow]);
   g.add(lights.mesh);
 
@@ -216,7 +238,8 @@ export function createArch() {
       fade += ((behind ? 0.3 : 1) - fade) * Math.min(1, dt * 6);
       crownMat.opacity = starMat.opacity = fade;
       crownMat.depthWrite = starMat.depthWrite = fade > 0.9;
-      bell.visible = fade > 0.6;
+      bell.visible = fade > 0.6 && archShow.bell;
+      cableTone(cableMat, night);
     },
   };
 }

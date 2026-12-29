@@ -95,7 +95,7 @@ export interface World3D {
   /** While set, the director owns the camera (and may re-pose actors). Pass null to return to the follow camera. */
   setDirector(d: Director | null): void;
   /**
-   * Clear a cutscene's line of sight: trees, posts, signs and the merchant's stall standing inside the rectangles (tiles)
+   * Clear a cutscene's line of sight: trees, grass tufts, posts, signs and the merchant's stall standing inside the rectangles (tiles)
    * are hidden. null puts everything back; the runner always does that when a scene ends, watched or skipped.
    */
   clearSight(zones: readonly SightZone[] | null): void;
@@ -106,6 +106,8 @@ export interface Director {
   stage?(f: FrameInput): void;
   /** Set camera.position + orientation, and `focus` to the point of interest (shadows and particles follow it). */
   shoot(camera: THREE.PerspectiveCamera, focus: THREE.Vector3, f: FrameInput): void;
+  /** Something else took the camera (or it was handed back): undo anything this director left switched on. */
+  dropped?(): void;
 }
 
 const YAW_MAX = 1.0;
@@ -309,14 +311,16 @@ export function createWorld3D(canvas: HTMLCanvasElement): World3D {
     clearSight(zones) {
       for (const o of sightHidden) o.visible = true;
       sightHidden = [];
-      nature.clear(zones);
+      nature.clear(zones); terrain.clear(zones);
       merchantWrap.visible = !zones || !inZone(zones, 56, 42.5); // her pitch (merchant.ts)
       particles.group.visible = !zones; // fireflies and drifting motes would float right past the lens
       if (!zones) return;
       for (const o of structures.children) if (o.visible && inZone(zones, o.position.x, o.position.z)) { o.visible = false; sightHidden.push(o); }
     },
     setDirector(d) {
+      const old = director;
       director = d;
+      if (old && old !== d) old.dropped?.(); // before the new owner sets anything up
       if (!d) { player.root.visible = true; camera.clearViewOffset(); target.y = 0; }
     },
     render(f) {
@@ -404,7 +408,7 @@ export function createWorld3D(canvas: HTMLCanvasElement): World3D {
       celebrate.update(f.dt, pxScale);
       updateSceneFx(f.dt, pxScale);
       lastNight = rig.night;
-      post.render(rig.night, { warm: rig.warm, cool: rig.skyNight, over: f.weather ? view.over : 0 });
+      post.render(rig.night, { warm: rig.warm, cool: rig.skyNight, over: f.weather ? view.over : 0, glow: rig.glow });
     },
     pick(sx, sy, npcs) {
       const r = canvas.getBoundingClientRect();

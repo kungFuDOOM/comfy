@@ -98,6 +98,8 @@ export interface UiSpace {
   clear: Box;
   title: Box;
   dialogue: Box;
+  /** Left edge of the Skip pill (lettering in the sky keeps clear of it on wide screens). */
+  skipX: number;
 }
 /**
  * Measure the cutscene overlay: letterbox bars, title card, Skip pill and the tallest bubble any of `lines` needs. Works
@@ -125,7 +127,7 @@ export function measureUi(lines: readonly string[], sideTitle = false): UiSpace 
   const y0 = (top + pad) / H, y1 = 1 - (bot + pad) / H, x0 = side / W, x1 = 1 - side / W;
   const clearTop = portrait ? (skipB + pad) / H : y0;
   return {
-    portrait,
+    portrait, skipX: skip ? skip.getBoundingClientRect().left / W : 0.86,
     clear: { x0, x1, y0: clearTop, y1 },
     title: portrait || !sideTitle ? { x0, x1, y0: (titleB + pad) / H, y1 } : { x0: 0.52, x1, y0, y1 },
     dialogue: { x0, x1, y0: clearTop, y1: 1 - (bot + 14 + bubble + 20 + pad) / H }, // 20 = the name tag riding on the bubble

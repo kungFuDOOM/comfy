@@ -241,9 +241,10 @@ export const ownsEventItem = (id: string) =>
 /**
  * Give an exclusive event item. Refuses (returns false) when the event is not active, so nothing exclusive can be
  * picked up before it starts or after it ends. Clothes go to the wardrobe, everything else to the bag.
+ * `earned`: it was earned while the event was on (a scene that began in time), so a date change since then is fine.
  */
-export function grantEventItem(eventId: string, itemId: string): boolean {
-  if (!isEventActive(eventId)) return false;
+export function grantEventItem(eventId: string, itemId: string, earned = false): boolean {
+  if (!earned && !isEventActive(eventId)) return false;
   const def = eventById(eventId);
   if (!def || !def.items.includes(itemId)) return false;
   if (clothById(itemId)) return grantCloth(itemId, true);
@@ -254,17 +255,17 @@ export function grantEventItem(eventId: string, itemId: string): boolean {
   return true;
 }
 
-/** Add to an activity counter (only while the event is on) and pay out any milestones it just reached. */
-export function bumpEvent(eventId: string, counter: string, n = 1) {
+/** Add to an activity counter (only while the event is on, or `earned` while it was) and pay out any milestones it just reached. */
+export function bumpEvent(eventId: string, counter: string, n = 1, earned = false) {
   const def = eventById(eventId);
-  if (!def || !isEventActive(eventId)) return;
+  if (!def || (!earned && !isEventActive(eventId))) return;
   const p = eventProgress(eventId);
   p.counters[counter] = (p.counters[counter] ?? 0) + n;
   for (const m of def.milestones) {
     if (m.counter !== counter || p.claimed.includes(m.id) || p.counters[counter] < m.goal) continue;
     p.claimed.push(m.id);
     if (m.reward.pips) earn(m.reward.pips);
-    for (const it of m.reward.items ?? []) grantEventItem(eventId, it);
+    for (const it of m.reward.items ?? []) grantEventItem(eventId, it, earned);
     toast(`${def.icon} ${m.title}${m.reward.pips ? `: +${m.reward.pips} pips` : ''}`);
     bus.emit('eventMilestone', { event: eventId, milestone: m.id });
   }

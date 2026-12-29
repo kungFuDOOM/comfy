@@ -64,6 +64,7 @@ void main() {
   cloudCol = mix(cloudCol, cloudCol * vec3(0.78, 0.82, 0.95), uNight);
   sky = mix(sky, cloudCol, cloud * (0.78 + 0.16 * uCover) * (1.0 - uNight * 0.18));
   float star = step(0.9965, hash3(floor(dir * 170.0)));
+  star *= mix(1.0, 1.5 * smoothstep(0.52, 0.12, length(fract(dir * 170.0) - 0.5)), uDeep); // scenes that look up get round stars
   star *= smoothstep(0.15, 0.55, dir.y) * smoothstep(0.4, 0.75, uNight) * (1.0 - cloud);
   sky += vec3(0.95, 0.97, 1.0) * star * 0.85;
   gl_FragColor = vec4(min(sky, vec3(1.0)), 1.0);

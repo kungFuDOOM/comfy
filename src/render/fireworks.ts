@@ -8,13 +8,15 @@ import { graphicsQuality } from './quality';
 import { skyGlow } from './lighting';
 
 const tier = graphicsQuality();
-const CAP = tier === 'high' ? 6400 : tier === 'medium' ? 4600 : 3400;
+const CAP = tier === 'high' ? 16000 : tier === 'medium' ? 10500 : 7500;
 /** Sparks per burst, relative to the desktop count. */
-const DENSITY = tier === 'high' ? 1 : tier === 'medium' ? 0.72 : 0.56;
+const DENSITY = tier === 'high' ? 1 : tier === 'medium' ? 0.76 : 0.6;
+/** Copies in a comet tail, by tier. */
+const TAIL = (high: number, medium: number, low: number) => (tier === 'high' ? high : tier === 'medium' ? medium : low);
 export const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export type ShellKind = 'peony' | 'chrys' | 'ring' | 'star' | 'heart' | 'willow' | 'crackle' | 'cross' | 'text';
-export const SHELL_KINDS: ShellKind[] = ['chrys', 'ring', 'star', 'heart', 'willow', 'crackle', 'cross', 'peony'];
+export type ShellKind = 'peony' | 'chrys' | 'ring' | 'star' | 'heart' | 'willow' | 'crackle' | 'cross' | 'palm' | 'text';
+export const SHELL_KINDS: ShellKind[] = ['chrys', 'ring', 'star', 'heart', 'willow', 'crackle', 'cross', 'peony', 'palm'];
 
 export interface Shell {
   kind: ShellKind;
@@ -57,7 +59,7 @@ void main() {
   if (aLook.z > 1.5) tw = step(0.62, fract(sin(floor(uTime * 17.0 + aLook.w * 90.0) * 12.9898 + aLook.w * 78.233) * 43758.5453)) * 1.7;
   else if (aLook.z > 0.5) tw = 0.45 + 0.85 * pow(abs(sin(uTime * 8.0 + aLook.w * 40.0)), 3.0);
   float open = 0.75 + 0.6 * exp(-age * 7.0); // a bright pop as it opens
-  gl_PointSize = clamp(aLook.x * open * uScale / max(0.1, -mv.z), 1.5, 220.0);
+  gl_PointSize = clamp(aLook.x * open * uScale / max(0.1, -mv.z), 1.5, 320.0);
   vec3 c = mix(aColor, aColor2, smoothstep(0.35, 0.9, p));
   vC = vec4(c * uGain * open, fade * tw);
 }`;
@@ -69,18 +71,43 @@ void main() {
   float a = (core + halo * 0.7) * vC.a;
   if (a < 0.006) discard;
   // jewel tones: only the very heart of a spark goes pale, the rest keeps its colour
-  gl_FragColor = vec4(mix(vC.rgb, vC.rgb + vec3(0.45), core * core * 0.35) * a, 1.0);
+  // it also covers a little of the sky behind it, so gold stays gold over violet instead of adding up to beige
+  gl_FragColor = vec4(mix(vC.rgb, vC.rgb + vec3(0.45), core * core * 0.35) * a, min(1.0, a) * 0.7);
 }`;
 
-const FONT: Record<string, string[]> = {
-  '0': ['01110', '10001', '10001', '10001', '10001', '10001', '01110'], '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
-  '2': ['01110', '10001', '00001', '00110', '01000', '10000', '11111'], '3': ['11110', '00001', '00001', '01110', '00001', '00001', '11110'],
-  '4': ['00010', '00110', '01010', '10010', '11111', '00010', '00010'], '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
-  '6': ['01110', '10000', '10000', '11110', '10001', '10001', '01110'], '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
-  '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'], '9': ['01110', '10001', '10001', '01111', '00001', '00001', '01110'],
+/**
+ * Digits as pen strokes in a 1 x 1.5 box (y up), so a year can be written in fine, evenly spaced sparks: arcs
+ * [cx, cy, rx, ry, from, to] in degrees, curves [x0, y0, cx, cy, x1, y1] and lines. Only the digits a 202x year needs.
+ */
+type Stroke = { arc: number[] } | { bend: number[] };
+const line = (x0: number, y0: number, x1: number, y1: number): Stroke => ({ bend: [x0, y0, (x0 + x1) / 2, (y0 + y1) / 2, x1, y1] });
+const PEN: Record<string, Stroke[]> = {
+  '0': [{ arc: [0.5, 0.75, 0.45, 0.73, 90, 450] }],
+  '2': [{ arc: [0.49, 1.05, 0.42, 0.43, 172, -32] }, { bend: [0.846, 0.822, 0.62, 0.47, 0.06, 0.03] }, line(0.06, 0.03, 0.96, 0.03)],
+  '7': [line(0.05, 1.47, 0.95, 1.47), { bend: [0.95, 1.47, 0.48, 0.86, 0.36, 0.02] }],
 };
+const ADVANCE = 1.36;
+const wordWidth = (s: string) => s.length * ADVANCE - (ADVANCE - 1);
+/** Points every `gap` along the strokes of one digit, each with the pen's sideways direction. */
+function trace(ch: string, gap: number): { x: number; y: number; nx: number; ny: number }[] {
+  const out: { x: number; y: number; nx: number; ny: number }[] = [];
+  for (const s of PEN[ch] ?? []) {
+    const at = (k: number): [number, number] => {
+      if ('arc' in s) { const [cx, cy, rx, ry, a, b] = s.arc, q = ((a + (b - a) * k) * Math.PI) / 180; return [cx + Math.cos(q) * rx, cy + Math.sin(q) * ry]; }
+      const [x0, y0, cx, cy, x1, y1] = s.bend, m = 1 - k; return [m * m * x0 + 2 * m * k * cx + k * k * x1, m * m * y0 + 2 * m * k * cy + k * k * y1];
+    };
+    let [px, py] = at(0), run = gap;
+    for (let i = 1; i <= 900; i++) {
+      const [x, y] = at(i / 900), d = Math.hypot(x - px, y - py);
+      run += d;
+      if (run >= gap && d > 0) { run -= gap; out.push({ x, y, nx: -(y - py) / d, ny: (x - px) / d }); }
+      px = x; py = y;
+    }
+  }
+  return out;
+}
 /** Width / height of a lit `text` shell, for fitting it on screen. `size` is half its width. */
-export const textAspect = (s: string) => (s.length * 6 - 1) / 7;
+export const textAspect = (s: string) => wordWidth(s) / 1.5;
 
 function createFireworks() {
   const geo = new THREE.BufferGeometry();
@@ -90,8 +117,9 @@ function createFireworks() {
   const attrs = ([['position', pos, 3], ['aVel', vel, 3], ['aColor', col, 3], ['aColor2', col2, 3], ['aLife', life, 4], ['aLook', look, 4]] as [string, Float32Array, number][])
     .map(([name, a, n]) => { const at = new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, at); return at; });
   const mat = new THREE.ShaderMaterial({
-    vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uScale: { value: 500 }, uGain: { value: tier === 'low' ? 1.5 : 1.75 } },
+    vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    uniforms: { uTime: { value: 0 }, uScale: { value: 500 }, uGain: { value: tier === 'low' ? 1.35 : 1.6 } },
   });
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false; pts.renderOrder = 7; pts.visible = false;
@@ -139,7 +167,7 @@ function createFireworks() {
   };
 
   function open(s: Shell, t: number) {
-    const { x, y, z } = s.at, R = s.size, sz = 0.29 * Math.sqrt(R) + 0.06;
+    const { x, y, z } = s.at, R = s.size, sz = 0.34 * Math.sqrt(R) + 0.06;
     A.set(s.color); B.set(s.color2 ?? '#ffe2a0');
     const a = A.clone(), b = B.clone(), spin = Math.random() * 6.28;
     const fly = (d: { x: number; y: number; z: number }, r: number, o: Partial<Spark>, tail: number, gap: number, ca = a, cb = b) => {
@@ -150,9 +178,12 @@ function createFireworks() {
     /** A flat outline facing the square (south), held open by heavy drag so the shape reads. */
     const outline = (pts2: [number, number][], ca = a, cb = b) => { for (const [px, py] of pts2) fly(v.set(px, py, rnd(-0.04, 0.04)), R, { drag: 4.2, life: 2.3, grav: 0.32 }, 2, 0.05, ca, cb); };
 
+    // the flash at the heart of it, gone in a blink
+    if (s.kind !== 'text' && !reducedMotion) put({ x, y, z, vx: 0, vy: 0, vz: 0, birth: t, life: 0.42, drag: 1, grav: 0, size: R * 1.5 }, a, a, 0.5);
     switch (s.kind) {
-      case 'chrys': sphere(n(96), R, { life: 2.1, tw: 0 }, tier === 'high' ? 6 : 4, 0.045); sphere(n(34), R * 0.45, { life: 1.5, tw: 1 }, 1, 0.05, b, a); break;
-      case 'peony': sphere(n(110), R, { life: 1.7 }, 1, 0.04); sphere(n(46), R * 0.52, { life: 1.4 }, 1, 0.04, b, b); break;
+      case 'chrys': sphere(n(130), R, { life: 2.3 }, TAIL(7, 5, 4), 0.05); sphere(n(46), R * 0.5, { life: 1.7, tw: 1 }, 1, 0.05, b, b); break;
+      case 'peony': sphere(n(150), R, { life: 2.1 }, TAIL(4, 3, 3), 0.045); sphere(n(64), R * 0.55, { life: 1.7 }, 1, 0.04, b, b); break;
+      case 'palm': sphere(n(20), R, { drag: 1.7, life: 2.8, grav: 0.95, size: sz * 1.45 }, TAIL(15, 11, 8), 0.05); sphere(n(44), R * 0.4, { life: 1.6, tw: 1 }, 0, 0.05, b, b); break;
       case 'ring': {
         const m = n(64), tilt = rnd(0.25, 0.5) * (Math.random() < 0.5 ? -1 : 1);
         for (let i = 0; i < m; i++) { const q = (i / m) * Math.PI * 2, c = Math.cos(q), w = Math.sin(q); fly(v.set(c, w * Math.cos(1.05) + c * tilt, w * Math.sin(1.05)), R, { drag: 3.2, life: 2, grav: 0.4 }, 3, 0.05); }
@@ -169,13 +200,13 @@ function createFireworks() {
         for (let i = 0; i < m; i++) { const q = (i / m) * Math.PI * 2, w = Math.sin(q); p.push([(16 * w * w * w) / 17, (13 * Math.cos(q) - 5 * Math.cos(2 * q) - 2 * Math.cos(3 * q) - Math.cos(4 * q) + 2.5) / 17]); }
         outline(p); outline(p.filter((_, i) => i % 2 === 0).map(([q, w]) => [q * 0.55, w * 0.55] as [number, number]), b, a); break;
       }
-      case 'willow': sphere(n(58), R, { drag: 1.5, life: 3.6, grav: 1.15, tw: 1, size: sz * 0.85 }, tier === 'high' ? 11 : 7, 0.085); break;
+      case 'willow': sphere(n(84), R, { drag: 1.5, life: 3.8, grav: 1.15, tw: 1, size: sz * 0.85 }, TAIL(12, 8, 7), 0.085); break;
       case 'crackle': {
         const m = n(60);
         sphere(m, R, { life: 1.3 }, 2, 0.045);
         for (let i = 0; i < m; i++) { // the tips burst again, one after another
           const d = dir(i, m, spin), r = R * 0.95, bt = t + rnd(0.75, 1.5);
-          for (let j = 0; j < 4; j++) put({ x: x + d.x * r, y: y + d.y * r - 0.3, z: z + d.z * r, vx: rnd(-1, 1) * R * 0.5, vy: rnd(-1, 1) * R * 0.5, vz: rnd(-1, 1), birth: bt, life: rnd(0.5, 0.95), drag: 3, grav: 0.5, size: sz * 0.9, tw: 2 }, b, a);
+          for (let j = 0; j < 5; j++) put({ x: x + d.x * r, y: y + d.y * r - 0.3, z: z + d.z * r, vx: rnd(-1, 1) * R * 0.5, vy: rnd(-1, 1) * R * 0.5, vz: 0, birth: bt, life: rnd(0.5, 0.95), drag: 3, grav: 0.5, size: sz * 0.5, tw: 2 }, b, a);
         }
         break;
       }
@@ -190,16 +221,22 @@ function createFireworks() {
         }
         break;
       }
-      case 'text': {
-        const word = s.text ?? '', cols = word.length * 6 - 1, cell = (R * 2) / cols;
-        [...word].forEach((ch, ci) => (FONT[ch] ?? []).forEach((row, ry) => [...row].forEach((on, rx) => {
-          if (on !== '1') return;
-          const reps = tier === 'low' ? 1 : 2;
-          for (let j = 0; j < reps; j++) {
-            const tx = (ci * 6 + rx - (cols - 1) / 2) * cell + (reps > 1 ? (j - 0.5) * cell * 0.42 : 0), ty = (3 - ry) * cell;
-            put({ x, y, z, vx: tx * 4, vy: ty * 4, vz: 0, birth: t, life: 3.6, drag: 4, grav: 0.1, size: cell * 1.75, tw: 0 }, ci % 2 ? b : a, ci % 2 ? b : a);
+      case 'text': { // a ribbon of fine sparks along the pen strokes, gold running into the second colour, with glitter on its edges
+        const word = s.text ?? '', k = (R * 2) / wordWidth(word), gap = TAIL(0.03, 0.034, 0.038), c = new THREE.Color(), hot = new THREE.Color('#fff3d0');
+        [...word].forEach((ch, ci) => {
+          for (const p of trace(ch, gap)) {
+            const gx = ci * ADVANCE + p.x - wordWidth(word) / 2, gy = p.y - 0.75;
+            c.lerpColors(a, b, Math.max(0, Math.min(1, gx / wordWidth(word) + 0.5)));
+            const spark = (off: number, size: number, tw: number, ca: THREE.Color, dim: number) => {
+              const tx = (gx + p.nx * off) * k, ty = (gy + p.ny * off) * k;
+              put({ x, y, z, vx: tx * 4, vy: ty * 4, vz: 0, birth: t, life: rnd(3.7, 4), drag: 4, grav: 0.06, size: size * k, tw }, ca, ca, dim);
+            };
+            spark(0, 0.27, 0, c, 0.42); // a soft neon glow, then loose glitter inside it: no rows, no grid
+            spark(rnd(-0.055, 0.055), 0.11, 0, c, 0.9); spark(rnd(-0.055, 0.055), 0.09, 1, c, 1);
+            spark(rnd(-0.02, 0.02), 0.07, 0, hot, 0.75);
+            if (Math.random() < 0.3) spark(rnd(-0.16, 0.16), 0.06, 1, hot, 0.8);
           }
-        })));
+        });
         break;
       }
     }

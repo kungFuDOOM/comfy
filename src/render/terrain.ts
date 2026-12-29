@@ -7,6 +7,7 @@ import { MAP_H, MAP_W, T, terrainAt } from '../world';
 import { makeToon, PALETTE, toon } from './materials';
 import { isSmoothTile, sampleField, shoreField, shoreHeight } from './shore';
 import { createWater } from './water';
+import type { SightZone } from './nature';
 import { createTufts } from './tufts';
 import { createScatter } from './scatter';
 
@@ -202,6 +203,8 @@ function patchGround(mat: THREE.MeshToonMaterial, uniforms: Record<string, THREE
 
 export interface Terrain {
   group: THREE.Group;
+  /** Fold away the grass tufts and flowers inside these rectangles; null brings them back. */
+  clear(zones: readonly SightZone[] | null): void;
   setSeason(s: Season): void;
   update(t: number): void;
 }
@@ -252,6 +255,7 @@ export function createTerrain(): Terrain {
   const col = new THREE.Color();
   return {
     group,
+    clear: (zones) => tufts.clear(zones),
     setSeason(s) {
       tiles.forEach((tl, i) => {
         inst.setColorAt(i, col.set(tileColor(tl.t, tl.x, tl.y, s)));

@@ -5,11 +5,13 @@
 import * as THREE from 'three';
 import type { EventWorld } from '../events';
 import { player } from '../player';
+import { festive } from '../render/lighting';
+import { getWorld, sceneActive } from '../render/stage';
 import { Batch, G, makeLabel } from '../render/util';
 import { getClock } from '../time';
 import { TS } from '../world';
 import { glowPool, ground, newRoot, scatter, stall } from './festivalKit';
-import { ARCH, archShow, bulbString, createArch, GOLD, lampNight, paperDrift, PEARL, POSTS, ROSE, sparkFountains, starGeo, swag, VIOLET, type Bulb } from './newYearArch';
+import { ARCH, archShow, bulbString, cableMaterial, cableTone, createArch, GOLD, lampNight, overhead, paperDrift, PEARL, POSTS, ROSE, sparkFountains, starGeo, swag, VIOLET, type Bulb } from './newYearArch';
 import { LAMPS } from './twinkleLayout';
 
 /** The fountain stands at tile (48, 42); its basin covers x 47 to 49. */
@@ -22,9 +24,22 @@ let front: THREE.Group | null = null;
 let hideFront = false;
 export function clearSquareFront(on: boolean) { hideFront = on; if (front) front.visible = !on; }
 
+const at = new THREE.Vector3();
+/** Keep the window in the strings (newYearArch.ts) over the player. Closed during scenes, which stage her elsewhere. */
+function openOverhead(px: number, pz: number) {
+  const canvas = document.getElementById('game') as HTMLCanvasElement | null;
+  if (!canvas || sceneActive()) { overhead.value.z = 0; return; }
+  const cam = getWorld().camera, H = canvas.height;
+  at.set(px, ground(px, pz) + 1, pz);
+  const d = at.distanceTo(cam.position);
+  at.project(cam);
+  overhead.value.set((at.x * 0.5 + 0.5) * canvas.width, (at.y * 0.5 + 0.5) * H, (1.3 * H) / (2 * Math.tan((cam.fov * Math.PI) / 360) * d), at.z * 0.5 + 0.5);
+}
+
 export function createNewYearWorld(): EventWorld {
   let arch: ReturnType<typeof createArch> | null = null, spark: ReturnType<typeof sparkFountains> | null = null, paper: ReturnType<typeof paperDrift> | null = null;
   let strings: ReturnType<typeof bulbString> | null = null, last = 0;
+  const cableMat = cableMaterial();
   return {
     build() {
       const root = newRoot('event-newyear');
@@ -40,23 +55,25 @@ export function createNewYearWorld(): EventWorld {
       paper = paperDrift(SQUARE.x, SQUARE.z - 0.6); root.add(paper.pts);
 
       // light on the snow
-      glowPool(root, ARCH.x, ARCH.z + 0.5, 6.4, '#ffcf8a', 0.42);
+      glowPool(root, ARCH.x, ARCH.z + 0.5, 6.4, '#ffb45e', 0.36);
       for (const s of [-1, 1]) { glowPool(root, ARCH.x + s * 3.1, 41.8, 4.2, s < 0 ? '#ff9ec0' : '#c3a6ff', 0.34); glowPool(root, POSTS[s < 0 ? 0 : 1].x, 40.8, 3.4, '#ffbe7a', 0.34); }
       scatter(root, [{ x: SQUARE.x, z: SQUARE.z, rad: 3.6, n: 46 }], [GOLD, ROSE, '#ffffff', '#c9b4ff', '#ffc3da'], 3103, 0.1);
 
       // ---- in front of the arch ----
       front = new THREE.Group(); front.name = 'ny-front'; front.visible = !hideFront;
-      const wire = new Batch(), bulbs: Bulb[] = [], mixed = [GOLD, ROSE, PEARL, VIOLET];
+      const wire = new Batch(), cable = new Batch(), bulbs: Bulb[] = [];
       const top = (l: { x: number; z: number }, y: number) => new THREE.Vector3(l.x + 0.5, ground(l.x + 0.5, l.z + 0.5) + y, l.z + 0.5);
       const zero = () => 0;
-      swag(wire, bulbs, top(LAMPS[0], 1.95), top(LAMPS[1], 1.95), 0.35, 14, [GOLD, PEARL], zero);
-      swag(wire, bulbs, top(LAMPS[2], 1.95), top(LAMPS[3], 1.95), 0.42, 16, mixed, zero);
+      swag(cable, bulbs, top(LAMPS[0], 1.95), top(LAMPS[1], 1.95), 0.35, 14, [GOLD, PEARL], zero);
       const post = POSTS.map((p, i) => new THREE.Vector3(p.x, ground(ARCH.x, 42) + 2.5, p.z + (i ? 0 : 0)));
-      swag(wire, bulbs, post[0], top(LAMPS[2], 1.9), 0.4, 13, [ROSE, PEARL, VIOLET], zero); // round the plaza: post to south lamp, both sides
-      swag(wire, bulbs, post[1], top(LAMPS[3], 1.9), 0.4, 13, [VIOLET, PEARL, ROSE], zero);
-      // pennants under the south string
-      const pa = top(LAMPS[2], 1.7), pb = top(LAMPS[3], 1.7);
-      for (let i = 1; i < 12; i++) { const k = i / 12, x = pa.x + (pb.x - pa.x) * k, y = pa.y - 0.42 * 4 * k * (1 - k); wire.add(G.cone(0.13, 0.24, 3), ['#ff9ec0', '#7d63c9', '#ffd98a', '#fff1e2'][i % 4], { x, y: y - 0.02, z: pa.z, rx: Math.PI, s: [1, 1, 0.12] }); }
+      // nothing hangs across the south way in: that is where the player walks up, right under the lens
+      swag(cable, bulbs, post[0], top(LAMPS[2], 1.9), 0.4, 13, [ROSE, PEARL, VIOLET], zero); // round the plaza: post to south lamp, both sides
+      swag(cable, bulbs, post[1], top(LAMPS[3], 1.9), 0.4, 13, [VIOLET, PEARL, ROSE], zero);
+      // pennants under both side strings
+      for (const [a, b] of [[post[0], top(LAMPS[2], 1.9)], [post[1], top(LAMPS[3], 1.9)]]) for (let i = 1; i < 10; i++) {
+        const k = (i + 0.5) / 11, p = new THREE.Vector3().lerpVectors(a, b, k);
+        cable.add(G.cone(0.12, 0.22, 3), ['#ff9ec0', '#7d63c9', '#ffd98a', '#fff1e2'][i % 4], { x: p.x, y: p.y - 0.4 * 4 * k * (1 - k) - 0.13, z: p.z, rx: Math.PI, s: [1, 1, 0.12] });
+      }
       // paper lanterns standing in the snow round the plaza
       for (const [x, z, c] of [[45.3, 41.2, '#ff9f7a'], [51.7, 41.2, '#c79bff'], [45.3, 43.9, '#ffc46b'], [51.7, 43.9, '#ff8fb6'], [47.3, 47.4, '#c79bff'], [50.7, 47.4, '#ffc46b'], [47.3, 50.4, '#ff8fb6'], [50.7, 50.4, '#ff9f7a']] as [number, number, string][]) {
         const y = ground(x, z);
@@ -92,7 +109,7 @@ export function createNewYearWorld(): EventWorld {
       }
       const label = makeLabel('Sparkle Cider & Charms', 1.9); label.position.set(47, ground(47, 45.5) + 1.8, 45.55); front.add(label);
       glowPool(front, 47, 46.2, 3.4, '#ffcf8a', 0.36); glowPool(front, 43.5, 42.7, 2.4, '#ffb38a', 0.34); glowPool(front, 53.5, 42.7, 2.4, '#c3a6ff', 0.34);
-      front.add(wire.build(undefined, false));
+      front.add(wire.build(undefined, false), cable.build(cableMat, false));
       strings = bulbString(bulbs); front.add(strings.mesh);
       root.add(front);
       root.traverse((o) => { if (o !== arch!.group.children[0] && o.parent !== cider) o.castShadow = false; }); // only the arch body and the stall throw shadows
@@ -104,6 +121,9 @@ export function createNewYearWorld(): EventWorld {
       const px = player.x / TS, pz = player.y / TS;
       arch.update(t, getClock().hour, archShow.lit === null && pz > 36.4 && pz < 40.3 && Math.abs(px - ARCH.x) < 1.7, dt);
       strings.update(t, 1, lampNight(), 0);
+      cableTone(cableMat, lampNight()); openOverhead(px, pz);
+      // the square is full of small lights: near it (and for the show) the big ones step back
+      festive.k = archShow.lit !== null ? 0.2 : Math.max(0, Math.min(1, (20 - Math.hypot(px - SQUARE.x, pz - SQUARE.z)) / 9));
       spark.u.uTime.value = paper.u.uTime.value = w;
       spark.u.uAmount.value = archShow.lit === null ? 0.7 : 0.25 + 0.75 * archShow.blaze + 0.3 * archShow.lit;
       paper.u.uAmount.value = archShow.confetti ?? 0.3;

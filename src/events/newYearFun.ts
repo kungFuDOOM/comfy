@@ -6,61 +6,36 @@ import { startAct } from '../actions';
 import { itemIcon } from '../art/icons';
 import { festival } from '../audio';
 import { bus, toast } from '../bus';
-import { applyPose, blendPose, newPose, personHull, pointAt, solve, type Pose } from '../cutscene/framing';
+import { pointAt } from '../cutscene/framing';
 import { CURRENCY, ITEMS } from '../data';
 import { bumpEvent, chapterOpen, eventCounter, eventFlag, grantEventItem, hasClaimed, isEventActive, isPeakDay, setEventFlag, type EventSpot } from '../events';
 import { addItem, count, earn, spend } from '../inventory';
 import { player } from '../player';
 import { twinkleAt } from '../render/celebrate';
 import { fireworks, textAspect, type ShellKind } from '../render/fireworks';
-import { setSkyDeep } from '../render/lighting';
 import { skyLanterns } from '../render/skyLanterns';
-import { getWorld, sceneActive } from '../render/stage';
+import { sceneActive } from '../render/stage';
 import { state } from '../state';
 import { getClock } from '../time';
 import { btn, h, openPanel } from '../ui/dom';
 import { TS } from '../world';
 import { dayStamp, doneToday, firstTodayFor, ground } from './festivalKit';
 import { GOLD, ROSE, VIOLET } from './newYearArch';
+import { isLookingUp, lookUp } from './newYearLook';
 import { EVENING, startNewYear, startNewYearDawn } from './newYearScene';
 import { NEWYEAR, NEWYEAR_COUNTER } from './newyearIds';
 
 const CREAM = '#fff0c8';
-const smooth = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 
-// ---------- looking up ----------
-let looking = false;
-/** Ease the camera down behind the player and up at the sky for `sec`, then back. Walking off ends it early. */
-function lookUp(sec: number, dark: number): Pose {
-  const world = getWorld(), px = player.x / TS, pz = player.y / TS, y = ground(px, pz);
-  const tall = window.innerHeight > window.innerWidth;
-  const up = solve({ az: 0, pitch: -6, fov: tall ? 58 : 48, hull: personHull(px, pz, y, 1.9), box: tall ? { x0: 0.3, x1: 0.7, y0: 0.6, y1: 0.8 } : { x0: 0.3, x1: 0.7, y0: 0.6, y1: 0.92 } }, window.innerWidth / window.innerHeight, newPose());
-  if (looking) return up;
-  looking = true; document.body.classList.add('ny-look');
-  const cam = world.camera, home = newPose(), now = newPose(), fov0 = cam.fov;
-  home.pos.copy(cam.position); home.quat.copy(cam.quaternion); home.fov = fov0;
-  let t = 0, back = -1;
-  // only the strip between the lens and her: nothing stands in the way of the view
-  world.clearSight([{ x0: px - 1.8, z0: pz + 0.9, x1: px + 1.8, z1: Math.max(pz + 6, up.pos.z + 2) }]);
-  world.setDirector({
-    shoot(camera, _focus, f) {
-      t += f.dt;
-      if (back < 0 && (t > sec || (t > 0.6 && f.player.moving))) back = t;
-      const k = back < 0 ? smooth(t / 1.0) : 1 - smooth((t - back) / 0.9);
-      setSkyDeep(dark * k);
-      applyPose(camera, blendPose(home, up, k, now));
-      if (back >= 0 && t - back >= 0.9) {
-        looking = false; document.body.classList.remove('ny-look'); setSkyDeep(0);
-        world.clearSight(null); world.setDirector(null); // also drops the lens shift
-        camera.fov = fov0; camera.updateProjectionMatrix();
-      }
-    },
-  });
-  return up;
-}
 const darkSky = () => (getClock().hour > 18.5 || getClock().hour < 6 ? 0.7 : 0.92); // by day the sky dims for a moment, just for the show
-const busy = () => looking || sceneActive();
+const busy = () => isLookingUp() || sceneActive();
 const hero = () => ({ x: player.x / TS, z: player.y / TS });
+/** A panel can stay open past the last midnight: say so and close it instead of carrying on. */
+function stillOn(api: { close(): void }): boolean {
+  if (isEventActive(NEWYEAR)) return true;
+  api.close(); toast('The festival has packed up for this year. See you next New Year!');
+  return false;
+}
 
 // ---------- wish lanterns ----------
 const WISHES: { id: string; name: string; hint: string; color: string; said: string }[] = [
@@ -75,7 +50,7 @@ export function openWishLanterns() {
     body.append(h('div', 'muted', `Pick a wish, whisper it into the paper and let go. Lanterns released: ${eventCounter(NEWYEAR, 'wishes')}`));
     for (const w of WISHES) {
       const dot = h('span', 'ny-dot'); dot.style.background = w.color;
-      body.append(h('div', 'card row-card', dot, h('div', 'grow', h('b', '', w.name), h('div', 'muted', w.hint)), btn('Let it go', () => { api.close(); releaseWish(w); })));
+      body.append(h('div', 'card row-card', dot, h('div', 'grow', h('b', '', w.name), h('div', 'muted', w.hint)), btn('Let it go', () => { if (!stillOn(api)) return; api.close(); releaseWish(w); })));
     }
   });
 }
@@ -105,9 +80,9 @@ export function openLauncher() {
   openPanel('Sky Launcher 🎆', (body, api) => {
     const sent = eventCounter(NEWYEAR, 'shells');
     body.append(h('div', 'muted', `Marlo checked every fuse twice. Pick a rocket and look up! Rockets sent up: ${sent}`));
-    for (const s of SHELLS) body.append(h('div', 'card row-card', h('span', 'ny-ico', s.icon), h('div', 'grow', h('b', '', s.name), h('div', 'muted', s.hint)), btn('Launch', () => { api.close(); launchShells([s]); })));
+    for (const s of SHELLS) body.append(h('div', 'card row-card', h('span', 'ny-ico', s.icon), h('div', 'grow', h('b', '', s.name), h('div', 'muted', s.hint)), btn('Launch', () => { if (!stillOn(api)) return; api.close(); launchShells([s]); })));
     const open = sent >= 3;
-    body.append(h('div', 'card row-card', h('span', 'ny-ico', '🎇'), h('div', 'grow', h('b', '', 'The Big Finish'), h('div', 'muted', open ? 'Five rockets and the new year, written in light.' : 'Send up three rockets first.')), btn('Launch', () => { api.close(); launchShells(SHELLS, true); }, '', !open)));
+    body.append(h('div', 'card row-card', h('span', 'ny-ico', '🎇'), h('div', 'grow', h('b', '', 'The Big Finish'), h('div', 'muted', open ? 'Five rockets and the new year, written in light.' : 'Send up three rockets first.')), btn('Launch', () => { if (!stillOn(api)) return; api.close(); launchShells(SHELLS, true); }, '', !open)));
   });
 }
 function launchShells(list: typeof SHELLS, big = false) {
@@ -150,6 +125,7 @@ export function openCiderStall() {
     body.append(h('div', 'muted', 'Pour a cup, then serve it to a friend for a New Year toast. Every friend you toast counts once.'));
     body.append(h('div', 'card row-card', itemIcon(id, 40), h('div', 'grow', h('b', '', ITEMS[id].name), h('div', 'muted', ITEMS[id].desc)), h('span', 'own', `own ${count(id)}`),
       btn(free ? 'Free cup' : `${cost} ${CURRENCY}`, () => {
+        if (!stillOn(api)) return;
         if (!firstTodayFor(NEWYEAR, 'cup') && !spend(cost)) { toast('Not enough pips yet.'); return; }
         addItem(id); festival.clink(); startAct('sip', 1.5);
         toast('Fizz! One Midnight Sparkle Cider, star side up 🥂');
@@ -158,7 +134,7 @@ export function openCiderStall() {
     const drawn = doneToday(NEWYEAR, 'fortune');
     body.append(h('div', 'card row-card', itemIcon('fortune_star', 40), h('div', 'grow', h('b', '', 'Fortune tray'), h('div', 'muted', drawn ? `Today's fortune: "${fortune()}"` : 'Close your eyes and draw one. Once a day.')),
       btn(drawn ? 'Drawn' : 'Draw', () => {
-        if (!firstTodayFor(NEWYEAR, 'fortune')) return;
+        if (!stillOn(api) || !firstTodayFor(NEWYEAR, 'fortune')) return;
         festival.chime(86);
         toast(`Your fortune: "${fortune()}"`);
         if (!eventFlag(NEWYEAR, 'charm')) { setEventFlag(NEWYEAR, 'charm'); grantEventItem(NEWYEAR, 'fortune_star'); } else earn(20);
@@ -190,9 +166,9 @@ export function openArch() {
     body.append(h('div', 'muted', day ? 'The bell is still humming from last night.' : 'Twelve little gold dots, one bell, and a star that lights up when everybody counts.'));
     const canCount = day || (eve && late);
     body.append(h('div', 'card row-card', h('span', 'ny-ico', '🎆'), h('div', 'grow', h('b', '', 'Midnight Countdown'), h('div', 'muted', canCount ? (day && !seen ? 'Slept through it? Everyone will happily do it again.' : 'Gather everyone and count down together.') : 'Friends gather once evening comes, from half past five.')),
-      btn(day || seen ? 'Relive it' : 'Count down', () => { api.close(); startNewYear(); }, '', !canCount)));
+      btn(day || seen ? 'Relive it' : 'Count down', () => { if (!stillOn(api)) return; api.close(); startNewYear(); }, '', !canCount)));
     body.append(h('div', 'card row-card', h('span', 'ny-ico', '🌅'), h('div', 'grow', h('b', '', 'First Sunrise'), h('div', 'muted', day ? 'Lanterns, a quiet wish, and the first sun of the year.' : 'On New Year\'s Day, meet here for the first sunrise.')),
-      btn('Watch', () => { api.close(); startNewYearDawn(); }, '', !day)));
+      btn('Watch', () => { if (!stillOn(api)) return; api.close(); startNewYearDawn(); }, '', !day)));
   });
 }
 

@@ -230,11 +230,11 @@ export function lightPool(w: number, d = w, color: string = PALETTE.lampGlow, st
 /** HDR emissive strength of 'lamp' materials at full night. Bloom threshold sits below this and above any lit surface. */
 export const LAMP_HDR = 3.4;
 
-/** Called by the lighting rig. night: 0 day .. 1 deep night. ambient: color unlit materials should take. */
-export function applyNightToMaterials(night: number, ambient: THREE.Color) {
+/** Called by the lighting rig. night: 0 day .. 1 deep night. ambient: color unlit materials should take. pools: scales the light on the ground. */
+export function applyNightToMaterials(night: number, ambient: THREE.Color, pools = 1) {
   const e = lampCurve(night);
   for (const g of glowMats) g.m.emissiveIntensity = g.kind === 'lamp' ? e * LAMP_HDR : e * 0.9;
-  for (const p of poolMats) { p.m.opacity = e * p.base; p.m.visible = e > 0.01; }
+  for (const p of poolMats) { p.m.opacity = e * p.base * pools; p.m.visible = e > 0.01; }
   for (const u of unlitMats) u.color.copy(ambient);
 }
 

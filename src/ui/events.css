@@ -69,6 +69,9 @@ body.scene .event-banner { display: none; }
 /* Twinkle New Year panels */
 .ny-dot { flex: none; width: 34px; height: 40px; border-radius: 46% 46% 38% 38%; border: 2px solid #fff; box-shadow: 0 0 0 2px #f2b94e, inset 0 -12px 14px rgba(255, 236, 170, 0.75); }
 .ny-ico { flex: none; width: 40px; text-align: center; font-size: 26px; line-height: 1; }
+/* ?cutscene= and ?event=newyear visits never save: a quiet word on the edge of normal play, gone during scenes and panels */
+.preview-note { position: absolute; left: max(6px, env(safe-area-inset-left)); top: 42%; writing-mode: vertical-rl; transform: rotate(180deg); padding: 8px 3px; border-radius: 9px; background: rgba(255, 250, 252, 0.8); color: var(--ink-l); font: 600 11px/1.1 var(--font); pointer-events: none !important; }
+body.scene .preview-note, body.panel-open .preview-note, body.dressing .preview-note, body.ny-look .preview-note { display: none; }
 /* looking up at a rocket or a lantern: everything but toasts and the touch pad (so walking off still works) fades away */
 .hud-top, .hud-quick, .hotbar, .event-banner { transition: opacity 0.35s ease; }
 body.ny-look .hud-top, body.ny-look .hud-quick, body.ny-look .hotbar, body.ny-look .hint, body.ny-look .event-banner, body.ny-look .touch-ui { opacity: 0 !important; }

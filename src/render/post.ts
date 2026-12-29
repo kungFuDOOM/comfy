@@ -24,6 +24,8 @@ export interface PostMood {
   cool: number;
   /** 0..1 overcast, for a whisper of desaturation. */
   over: number;
+  /** Scales the bloom (default 1): a square full of little lights needs less of it. */
+  glow?: number;
 }
 
 export interface Post {
@@ -83,13 +85,15 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   composer.addPass(grade);
   composer.addPass(new OutputPass());
   const mood: PostMood = { warm: 0, cool: 0, over: 0 };
+  let glow = 1;
   return {
     bloom,
     render(night, next) {
       if (next) { mood.warm = next.warm; mood.cool = next.cool; mood.over = next.over; }
       // low skips the blur chain and the grade; the scene still tone-maps through OutputPass
       bloom.enabled = !skipPretty && night > 0.02;
-      bloom.strength = bloomBase * Math.min(1, night * 1.45);
+      if (next) glow = next.glow ?? 1;
+      bloom.strength = bloomBase * Math.min(1, night * 1.45) * glow;
       if (!skipPretty && grade.uniforms) {
         grade.uniforms.uWarm.value = mood.warm;
         grade.uniforms.uCool.value = mood.cool;
