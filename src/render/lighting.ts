@@ -38,6 +38,12 @@ export const LOOKS = {
   night: look('#b7c6ff', 0.56, '#9eb4ff', '#7e88c8', 0.86, '#243868', '#d0dcff', 0.36, '#b4b8d4', '#8e98c0', 14, 44, '#121a38', '#8a98c0'),
 };
 
+/**
+ * Coloured light thrown over the island by something big in the sky (fireworks.ts). `k` = 0 leaves the rig untouched. It
+ * tints the fill light instead of adding lamps, so nothing recompiles and it costs a phone nothing.
+ */
+export const skyGlow = { color: new THREE.Color('#ffffff'), k: 0 };
+
 const SHADOW_HALF = 23;    // half-size of the shadow frustum, tile units
 const SHADOW_MAP = shadowMapSize(graphicsQuality()); // 1024 on phone-class devices, 2048 on desktop
 const SHADOW_DIST = 50;
@@ -192,6 +198,15 @@ export function createLightRig(scene: THREE.Scene): LightRig {
       waterLight.uGroundColor.value.copy(cur.ground).multiplyScalar(cur.fillI / Math.PI);
       waterLight.uSunDir.value.copy(dir);
       waterLight.uNight.value = skyNight;
+
+      if (skyGlow.k > 0.002) {
+        const g = Math.min(1, skyGlow.k);
+        hemi.color.lerp(skyGlow.color, 0.62 * g); hemi.groundColor.lerp(skyGlow.color, 0.3 * g);
+        hemi.intensity += 0.85 * g;
+        shadeUniforms.uRimColor.value.lerp(skyGlow.color, 0.6 * g);
+        shadeUniforms.uRimStrength.value += 0.4 * g;
+        waterLight.uSkyColor.value.lerp(skyGlow.color, 0.55 * g);
+      }
     },
   };
   return rig;

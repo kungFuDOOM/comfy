@@ -7,6 +7,7 @@ import { sanitizeErrands } from './errandData';
 import { ITEMS, SKILLS, VILLAGERS } from './data';
 import { sanitizeMerchant } from './merchantData';
 import { TOWN_HOMES } from './townHomeData';
+import { previewSession } from './cutscene/presets';
 
 const KEY = 'comfy.save.v1';
 
@@ -235,13 +236,14 @@ export function hasSave(): boolean {
 
 /** Start over in memory without reloading the page: fresh state, old save removed. */
 export function newGame() {
-  try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+  if (!previewSession) try { localStorage.removeItem(KEY); } catch { /* ignore */ }
   const base = defaultState();
   for (const k of Object.keys(state)) delete (state as unknown as Record<string, unknown>)[k];
   Object.assign(state, base);
 }
 
 export function saveGame() {
+  if (previewSession) return; // ?cutscene= and ?event=newyear only look: whatever happens there stays in memory
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch {
@@ -250,6 +252,6 @@ export function saveGame() {
 }
 
 export function resetGame() {
-  try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+  if (!previewSession) try { localStorage.removeItem(KEY); } catch { /* ignore */ }
   location.reload();
 }

@@ -4,16 +4,18 @@
 // own thing and does not use this.)
 import * as THREE from 'three';
 import type { Facing } from '../art/characters';
-import { sfx } from '../audio';
+import type { Act } from '../actions';
+import { muteSfx, sfx } from '../audio';
 import { currentAccessory } from '../boutique';
 import { VILLAGERS, type VillagerDef } from '../data';
 import { npcs, presentNpcs, type Npc } from '../npc';
 import type { PetPose } from '../pet';
 import { cancelPath, player } from '../player';
 import { confettiAt, fireworkAt, harvestAt, twinkleAt, welcomeAt } from '../render/celebrate';
+import { stepAllFx } from '../render/sceneFx';
 import { getWorld, runScene } from '../render/stage';
 import { heightAtUnits } from '../render/terrain';
-import type { FrameInput, World3D } from '../render/world3d';
+import type { Director, FrameInput, World3D } from '../render/world3d';
 import { markCutsceneSeen, saveGame } from '../save';
 import { getClock, type Season } from '../time';
 import { createCutsceneUi, type CutsceneUi } from '../ui/cutsceneUi';
@@ -21,6 +23,7 @@ import { fadeTo, setFade } from '../ui/fade';
 import { captureSceneKeys } from '../ui/sceneInput';
 import { currentLook } from '../wardrobe';
 import { TS } from '../world';
+import { previewHold, previewSeek } from './presets';
 
 /** Typewriter speed (chars / s), pause after a finished line, extra pause per character. */
 export const CPS = 42, HOLD = 1.2, HOLD_PER_CHAR = 0.012;
@@ -105,6 +108,8 @@ export interface CutsceneScene {
   setup?(c: RunnerCtx): void;
   /** The pet to draw this frame (the game's own pet is hidden during scenes). Omitted = no pet. */
   pet?: (c: RunnerCtx) => PetPose | null;
+  /** What the player is busy doing (a cheer, a sip): posed by render/playerActs.ts. Omitted = just standing. */
+  act?: (c: RunnerCtx) => Act | null;
   /** Extra per-frame staging, after the default (speaker bounce + hops). */
   stage?(c: RunnerCtx, f: FrameInput): void;
   /** Replaces the default camera. Call `c.follow(...)` to get the shared easing. */
@@ -350,7 +355,7 @@ export function playCutscene(scene: CutsceneScene): boolean {
     if (age < 0 || age > landed(hopDur)) return 0;
     return Math.max(0, 1 - age / hopDur) * Math.abs(Math.sin(age * BOUNCE)) * h;
   }
-  world.setDirector({
+  const director: Director = {
     stage(f) {
       // the speaker bounces a little while talking; everybody hops together (a touch staggered) on a party beat
       let i = 0;
@@ -367,7 +372,8 @@ export function playCutscene(scene: CutsceneScene): boolean {
       if (scene.shoot) scene.shoot(c, camera, focus, f);
       else follow(camera, focus, f, wantPos, wantLook);
     },
-  });
+  };
+  world.setDirector(director);
   setFade(1);
   current = { skip, advance };
   scene.setup?.(c);
@@ -379,6 +385,7 @@ export function playCutscene(scene: CutsceneScene): boolean {
     releaseKeys();
     ui.destroy();
     world.setDirector(null);
+    world.clearSight(null); // whatever a scene hid to keep its shots clean comes back, watched or skipped
     for (const [n, o] of moved) { n.x = o.x; n.y = o.y; n.tx = o.tx; n.ty = o.ty; n.facing = o.facing; n.moving = false; }
     cancelPath();
     world.snapCamera(player.x, player.y - 1.2 * TS);
@@ -391,9 +398,9 @@ export function playCutscene(scene: CutsceneScene): boolean {
     void fadeTo(0, 700);
   }
 
-  const halt = runScene('cutscene', (t, dt) => {
+  /** Everything a frame does apart from drawing it. */
+  function step(dt: number) {
     tt += dt;
-    const clock = getClock();
     if (endAt < 0 && !started && tt >= tm.lead) { started = true; pump(); }
     updateCur(dt);
     updateWalks(dt);
@@ -410,12 +417,45 @@ export function playCutscene(scene: CutsceneScene): boolean {
     if (endAt >= 0) fade = Math.max(fade, smooth(tm.endHold, tm.endHold + tm.fadeOut, tt - endAt));
     if (skipAt >= 0) fade = Math.max(fade, smooth(0, tm.skipFade, tt - skipAt));
     setFade(fade);
-    const hour = typeof scene.hour === 'function' ? scene.hour(c) : scene.hour ?? clock.hour;
-    world.render({
+  }
+  function frameInput(t: number, dt: number): FrameInput {
+    const clock = getClock(), hour = typeof scene.hour === 'function' ? scene.hour(c) : scene.hour ?? clock.hour;
+    return {
       t, dt, hour, season: clock.season, seasonLook: scene.seasonLook?.(c),
       player: pose, look: currentLook(), accessory: currentAccessory(), npcs: presentNpcs(), talkedToday: () => true,
-      pet: scene.pet?.(c) ?? null,
-    });
+      act: scene.act?.(c) ?? null, pet: scene.pet?.(c) ?? null,
+    };
+  }
+
+  /**
+   * ?seek=<seconds>, previews only: run the script forward in small silent steps without drawing, so walks, camera moves,
+   * staging, particles and the overlay all stand exactly where they would be at that moment. Stops short of the ending.
+   */
+  function jumpTo(to: number, t: number) {
+    const overlay = document.querySelector('.cs'), focus = new THREE.Vector3(), dt = 1 / 30;
+    overlay?.classList.add('in', 'jump'); // overlay pieces land in place instead of easing in
+    muteSfx(true);
+    try {
+      while (tt < to && endAt < 0 && skipAt < 0) {
+        step(dt);
+        const f = frameInput(t, dt);
+        for (const n of presentNpcs()) world.villager(n.def.id)?.setFacing(n.facing, dt);
+        world.playerMesh.setFacing(pose.facing, dt);
+        director.stage?.(f);
+        director.shoot(world.camera, focus, f);
+        stepAllFx(dt);
+      }
+    } finally { muteSfx(false); }
+    window.setTimeout(() => overlay?.classList.remove('jump'), 400);
+  }
+
+  let frames = 0, held = false;
+  const halt = runScene('cutscene', (t, realDt) => {
+    const dt = held ? 0 : realDt;
+    step(dt);
+    // the first frame has built every actor by now, so a preview can jump
+    if (preview && previewSeek > 0 && ++frames === 2) { jumpTo(previewSeek, t); held = previewHold; }
+    world.render(frameInput(t, dt));
     if ((endAt >= 0 && tt - endAt >= tm.endHold + tm.fadeOut) || (skipAt >= 0 && tt - skipAt >= tm.skipFade)) finishNow();
   });
   return true;

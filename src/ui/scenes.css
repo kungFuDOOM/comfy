@@ -151,6 +151,8 @@ body.input-touch .mm-hints { display: none; }
 .cs-bar { position: absolute; left: 0; right: 0; background: #6e3350; transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .cs-bar.top { top: 0; height: var(--cs-top); transform: translateY(-101%); border-bottom: 3px solid #ffb3cf; }
 .cs-bar.bottom { bottom: 0; height: var(--cs-bot); transform: translateY(101%); border-top: 3px solid #ffb3cf; }
+/* a preview that jumped to ?seek=: everything is already in place */
+.cs.jump, .cs.jump * { transition: none !important; }
 .cs.in .cs-bar { transform: none; }
 
 .cs-title { position: absolute; left: 0; right: 0; top: 17%; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; color: #fff; opacity: 0; transform: translateY(10px); transition: opacity 0.9s ease, transform 1.2s ease; pointer-events: none; padding: 0 max(16px, env(safe-area-inset-left), env(safe-area-inset-right)); }

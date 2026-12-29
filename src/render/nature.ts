@@ -6,7 +6,15 @@ import { contactGeometry, contactMaterial, makeToon, PALETTE, toon } from './mat
 import { attachSway } from './wind';
 import { tileHeight } from './terrain';
 
-export interface Nature { group: THREE.Group; setSeason(s: Season): void; update(t: number, cx?: number, cz?: number): void }
+export interface Nature {
+  group: THREE.Group;
+  /** Fold away every tree standing inside one of the rectangles (a cutscene's line of sight); null brings them all back. */
+  clear(zones: readonly SightZone[] | null): void;
+  setSeason(s: Season): void; update(t: number, cx?: number, cz?: number): void;
+}
+/** A ground rectangle in tiles. */
+export interface SightZone { x0: number; z0: number; x1: number; z1: number }
+export const inZone = (zones: readonly SightZone[], x: number, z: number) => zones.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
 
 const PUFFS = 10;      // crown puffs per tree (perf: 9 -> 10, the extra one rounds out the underside of the crown)
 const SPECKS = 12;     // little blossoms dotted over the crown
@@ -107,10 +115,28 @@ export function createNature(): Nature {
   });
   group.add(fl);
 
+  const perTree: [THREE.InstancedMesh, number][] = [[trunk, 2], [puff, PUFFS], [speck, SPECKS], [patch, 1]];
+  const folded = new Set<number>();
+  let keep: Float32Array[] | null = null; // the untouched matrices, copied the first time something is folded away
+  const none = new THREE.Matrix4().makeScale(0, 0, 0);
+
   let primed = false; // the first update places every petal once so far trees don't leave theirs at the origin
   const white = new THREE.Color('#ffffff'), c = new THREE.Color(), blossom = new THREE.Color(PALETTE.blush);
   return {
     group,
+    clear(zones) {
+      if (!zones && !folded.size) return;
+      keep ??= perTree.map(([im]) => (im.instanceMatrix.array as Float32Array).slice());
+      const kept = keep;
+      folded.clear();
+      trees.forEach((tr, i) => { if (zones && inZone(zones, tr.x + 0.5, tr.y + 0.5)) folded.add(i); });
+      perTree.forEach(([im, per], k) => {
+        (im.instanceMatrix.array as Float32Array).set(kept[k]);
+        for (const i of folded) for (let j = 0; j < per; j++) im.setMatrixAt(i * per + j, none);
+        im.instanceMatrix.needsUpdate = true;
+      });
+      for (const i of folded) for (let j = 0; j < PETALS; j++) petal.setMatrixAt(i * PETALS + j, none);
+    },
     setSeason(season) {
       const snowy = season.id === 'snowfluff';
       const tone = (tn: Tone, alt: boolean) => {
@@ -137,6 +163,7 @@ export function createNature(): Nature {
     update(t, cx = 0, cz = 0) {
       // a few petals drifting down from each crown (only the trees near the camera: far ones are fogged anyway)
       for (let i = 0; i < n; i++) {
+        if (folded.has(i)) continue;
         const cr = crowns[i];
         if (primed && (cr.x - cx) ** 2 + (cr.z - cz) ** 2 > 30 * 30) continue;
         for (let j = 0; j < PETALS; j++) {

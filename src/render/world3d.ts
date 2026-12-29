@@ -23,7 +23,8 @@ import { PALETTE } from './materials';
 import { createBeach } from './beach';
 import { celebrate, confettiAt, heartsPopAt, petHeartsAt, poofAt, Shape, twinkleAt, welcomeAt, welcomeTrickle } from './celebrate';
 import { birthdayFriends, unreadLetters } from '../friends';
-import { createNature } from './nature';
+import { createNature, inZone, type SightZone } from './nature';
+import { sceneFx, updateSceneFx } from './sceneFx';
 import { createParticles } from './particles';
 import { createPlayerActs } from './playerActs';
 import { createPost } from './post';
@@ -93,6 +94,11 @@ export interface World3D {
   villager(id: string): ActorMesh | undefined;
   /** While set, the director owns the camera (and may re-pose actors). Pass null to return to the follow camera. */
   setDirector(d: Director | null): void;
+  /**
+   * Clear a cutscene's line of sight: trees, posts, signs and the merchant's stall standing inside the rectangles (tiles)
+   * are hidden. null puts everything back; the runner always does that when a scene ends, watched or skipped.
+   */
+  clearSight(zones: readonly SightZone[] | null): void;
 }
 
 export interface Director {
@@ -132,7 +138,9 @@ export function createWorld3D(canvas: HTMLCanvasElement): World3D {
   const weather = createWeatherLayer(); // rain / snow, puddles, cloud shadows (driven by the weather view)
   const merchantLayer = createMerchantLayer(); // the traveling merchant's stall (merchant.ts)
   const townHomes = createTownHomesLayer(); // friends' little houses, only once they have moved in (townHomes.ts)
-  scene.add(terrain.group, nature.group, beach, structures, dynamic.group, eventLayer.group, merchantLayer.group, townHomes.group, particles.group, weather.group, celebrate.group);
+  const merchantWrap = new THREE.Group(); // so clearSight can hide the stall without touching the layer's own visibility
+  merchantWrap.add(merchantLayer.group);
+  scene.add(terrain.group, nature.group, beach, structures, dynamic.group, eventLayer.group, merchantWrap, townHomes.group, particles.group, weather.group, celebrate.group, sceneFx);
 
   // A friend moving in (bus 'friendArrived', only from a live unlock, never a save restore): a burst of hearts at
   // their spot, then a gentle trickle for a few seconds so the welcome is still there if the camera is elsewhere.
@@ -249,6 +257,7 @@ export function createWorld3D(canvas: HTMLCanvasElement): World3D {
   markerMesh.visible = false;
   scene.add(markerMesh);
   let markerT = -1;
+  let sightHidden: THREE.Object3D[] = [];
 
   return {
     resize,
@@ -297,6 +306,14 @@ export function createWorld3D(canvas: HTMLCanvasElement): World3D {
     yaw: () => cam.yaw,
     scene, camera, playerMesh: player,
     villager: (id) => villagers.get(id),
+    clearSight(zones) {
+      for (const o of sightHidden) o.visible = true;
+      sightHidden = [];
+      nature.clear(zones);
+      merchantWrap.visible = !zones;
+      if (!zones) return;
+      for (const o of structures.children) if (o.visible && inZone(zones, o.position.x, o.position.z)) { o.visible = false; sightHidden.push(o); }
+    },
     setDirector(d) {
       director = d;
       if (!d) { player.root.visible = true; camera.clearViewOffset(); target.y = 0; }
@@ -384,6 +401,7 @@ export function createWorld3D(canvas: HTMLCanvasElement): World3D {
       if (!mailFlag) mailFlag = structures.getObjectByName('mailFlag');
       if (mailFlag) { const want = mailUnread > 0 ? 0 : -Math.PI / 2 + 0.2; mailFlag.rotation.z += (want - mailFlag.rotation.z) * Math.min(1, f.dt * 5); }
       celebrate.update(f.dt, pxScale);
+      updateSceneFx(f.dt, pxScale);
       lastNight = rig.night;
       post.render(rig.night, { warm: rig.warm, cool: rig.skyNight, over: f.weather ? view.over : 0 });
     },
